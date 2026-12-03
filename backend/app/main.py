@@ -1,0 +1,61 @@
+"""Entrypoint de la aplicación FastAPI."""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import settings
+from app.onlyoffice.client import close_client, init_client
+from app.routers import (
+    attachments,
+    auth,
+    categories,
+    comments,
+    escritos,
+    onlyoffice_webhook,
+    posts,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Cliente HTTP compartido hacia ONLYOFFICE
+    init_client()
+    # Carpetas de almacenamiento
+    Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+    Path(settings.ESCRITOS_DIR).mkdir(parents=True, exist_ok=True)
+    yield
+    await close_client()
+
+
+app = FastAPI(
+    title="Blog API + ONLYOFFICE",
+    description="Starter con posts, comments, attachments y escritos editables.",
+    version="0.2.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    # Para que el front pueda leer el nombre del archivo en las descargas
+    expose_headers=["Content-Disposition"],
+)
+
+app.include_router(auth.router)
+app.include_router(categories.router)
+app.include_router(posts.router)
+app.include_router(comments.router)
+app.include_router(attachments.router)
+app.include_router(escritos.router)
+app.include_router(onlyoffice_webhook.router)
+
+
+@app.get("/", tags=["root"])
+def root() -> dict[str, str]:
+    return {"status": "ok", "docs": "/docs"}

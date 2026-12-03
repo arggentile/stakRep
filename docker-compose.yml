@@ -1,0 +1,106 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dev
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: blog
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dev -d blog"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  onlyoffice:
+    image: onlyoffice/documentserver:10.0.0.1
+    restart: unless-stopped
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Falta ONLYOFFICE_JWT_SECRET en .env de la raiz}
+      GENERATE_FONTS: "false"
+      PLUGINS_ENABLED: "false"
+    ports:
+      - "${ONLYOFFICE_PORT:-8081}:80"
+    volumes:
+      - onlyoffice_data:/var/www/onlyoffice/Data
+      - onlyoffice_cache:/var/lib/onlyoffice
+      - onlyoffice_logs:/var/log/onlyoffice
+    networks:
+      - app_net
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/healthcheck | grep -q true"]
+      interval: 10s
+      timeout: 5s
+      retries: 60               # 10 min de margen (arranque lento)
+      start_period: 30s
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://dev:dev@db:5432/blog
+      JWT_SECRET: ${APP_JWT_SECRET:-dev-secret-change-in-production}
+      UPLOAD_DIR: /app/uploads
+      CORS_ORIGINS: '["http://localhost:${FRONTEND_PORT:-3000}"]'
+      # ONLYOFFICE
+      ONLYOFFICE_PUBLIC_URL: ${ONLYOFFICE_PUBLIC_URL:-http://localhost:8081}
+      ONLYOFFICE_INTERNAL_URL: http://onlyoffice
+      APP_INTERNAL_URL: http://backend:8000
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Falta ONLYOFFICE_JWT_SECRET en .env de la raiz}
+      APP_ORGANISMO: ${APP_ORGANISMO:-Organismo de Ejemplo}
+      ESCRITOS_DIR: /app/storage/escritos
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend:/app
+      - /app/.venv
+      - backend_uploads:/app/uploads
+      - backend_escritos:/app/storage/escritos
+    networks:
+      - app_net
+    depends_on:
+      db:
+        condition: service_healthy
+      onlyoffice:
+        condition: service_healthy    # espera a que ONLYOFFICE responda /healthcheck
+    command: >
+      sh -c "uv run alembic upgrade head &&
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - app_net
+    depends_on:
+      - backend
+    command: pnpm dev
+
+networks:
+  app_net:
+    name: ${DOCKER_NETWORK:-blog_net}
+    driver: bridge
+
+volumes:
+  postgres_data:
+  backend_uploads:
+  backend_escritos:
+  onlyoffice_data:
+  onlyoffice_cache:
+  onlyoffice_logs:
