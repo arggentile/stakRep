@@ -1,0 +1,109 @@
+# CLAUDE.md
+
+Starter FastAPI + Next.js 15 + Postgres 16 + ONLYOFFICE Docs 10 (editor .docx embebido).
+Dos dominios conviven: **blog** (User, Category, Post, Comment, Attachment) y **escritos**
+(Escrito, EscritoEvento: documentos .docx desde plantilla, editados en ONLYOFFICE y finalizados).
+El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `EscritoService.php`).
+
+## Arquitectura
+
+- `backend/app/routers/*` → endpoints. `onlyoffice/service.py` → lógica del ciclo de vida del
+  escrito. `onlyoffice/client.py` → todo lo que habla con el Document Server (JWT, firmas, HTTP).
+  `onlyoffice/templates.py` → relleno de plantillas `app/templates/*.docx`.
+- Sesión SQLModel **sincrónica** (`get_session`) aun dentro de endpoints `async`.
+- Schemas del blog en `app/schemas.py`; los de escritos están definidos inline en `routers/escritos.py`.
+- `OnlyOfficeClient` es un singleton creado en el `lifespan` de `main.py`; se inyecta con
+  `Depends(get_client)`. Nunca instanciarlo a mano.
+- Frontend: todas las páginas son client components (`"use client"`). Data fetching con TanStack
+  Query; auth con token JWT en `localStorage` + store Zustand (`stores/auth.ts`). Las páginas
+  protegidas llaman `hydrate()` y redirigen a `/login` si no hay token.
+- `lib/api.ts` es el cliente HTTP genérico (JSON) y contiene los tipos TS del blog;
+  `lib/escritos.ts` usa `fetch` directo porque necesita multipart/form-urlencoded/blob.
+
+### Tres direcciones de tráfico con ONLYOFFICE (la fuente #1 de bugs)
+
+| Dirección | URL usada | Valor en Docker |
+|---|---|---|
+| navegador → ONLYOFFICE (api.js) | `ONLYOFFICE_PUBLIC_URL` | `http://localhost:8081` |
+| ONLYOFFICE → backend (descarga doc, callback) | `APP_INTERNAL_URL` | `http://backend:8000` |
+| backend → ONLYOFFICE (command, converter, descarga) | `ONLYOFFICE_INTERNAL_URL` | `http://onlyoffice` |
+
+Si corrés el backend fuera de Docker, ONLYOFFICE no puede llegar a `backend:8000` y el editor
+falla al abrir o nunca guarda. Para tocar escritos, usá el stack completo en Docker.
+
+### Flujo de guardado/finalización (leer `service.py` antes de tocarlo)
+
+1. Front pide `POST /escritos/{id}/guardar` → backend genera nonce, manda `forcesave` con
+   `userdata=nonce` y hace polling de la DB (hasta 25 s) esperando `guardado_nonce_ok == nonce`.
+2. ONLYOFFICE llama `POST /onlyoffice/callback` (status 6) en **otro request**, baja el archivo
+   y marca el nonce como confirmado.
+3. Si no se confirma y se pidió finalizar → `finalizar_pendiente=1`; se finaliza cuando llegue el
+   callback de cierre de sesión (status 2 o 4).
+4. Tras status 2 se **rota `doc_key`**. Callbacks con una key vieja se ignoran a propósito.
+
+Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la query
+(clave derivada `oolab-url-v1`) + JWT con `ONLYOFFICE_JWT_SECRET` y chequeo de `operation`.
+
+## Comandos
+
+Todo se opera con `make` desde la raíz (`make help` lista todo). Los comandos de backend corren
+**dentro del contenedor**, así que el stack tiene que estar arriba.
+
+```bash
+make setup                      # primera vez: genera .env con secretos y levanta todo
+make up / make down             # up espera a que ONLYOFFICE esté healthy (~2:30 min la 1ª vez)
+make test                       # pytest (necesita la DB levantada)
+make lint && make fmt           # ruff check / ruff format
+make migration m="descripcion"  # alembic autogenerate — REVISAR el archivo generado
+make migrate / make migrate-down
+make psql                       # psql dentro del contenedor db
+make estado                     # ps + verifica conectividad backend → onlyoffice
+```
+
+Frontend: no hay linter ni tests configurados; para chequear tipos:
+`docker compose exec frontend pnpm exec tsc --noEmit`.
+
+Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V <servicio>`.
+`.venv` y `node_modules` son volúmenes anónimos; sin `-V` el contenedor sigue con las deps viejas.
+
+## Convenciones
+
+- Idioma: el dominio escritos está en español (`crear`, `guardar`, `estado`, `borrador`), el blog
+  en inglés. Respetá el idioma del módulo que tocás. Mensajes de error y UI en español rioplatense
+  (voseo: "No sos el autor", "Elegí una categoría").
+- Errores de API: `HTTPException` con `detail` string en español; el front muestra `detail` tal cual.
+- Ownership: en escritos, un recurso ajeno devuelve **404** (`_buscar_propio`); en posts, 403.
+- Escritos: `estado` es string (`"borrador"`/`"finalizado"`); `sesion_activa` y
+  `finalizar_pendiente` son int 0/1 (herencia del port). No cambiarlos a bool sin migración y sin
+  actualizar `lib/escritos.ts`.
+- Todo cambio relevante de un escrito deja un `EscritoEvento` vía `_evento(...)` (es el log que
+  muestra la UI en `/escritos/[id]`).
+- Fechas siempre TZ-aware (`utcnow()` de `models.py`). Columnas `DateTime(timezone=True)`.
+- Ruff: line-length 100, reglas `E,F,I,N,W,B,UP`. Imports ordenados por ruff.
+- Front: alias `@/` → `src/`. Componentes UI propios en `components/ui` (no hay shadcn instalado).
+  Formularios con react-hook-form + zod. Tras mutaciones, invalidar las queryKeys afectadas
+  (`["escrito", id]`, `["escritos"]`, etc.).
+- Descargas que requieren auth: `fetch` + blob (ver `escritosApi.descargar`), no `<a href>`.
+  El backend expone `Content-Disposition` por CORS para eso.
+
+## Cosas a NO hacer
+
+- **No aplicar una migración autogenerada sin leerla.** Los modelos no coinciden 1:1 con las
+  migraciones escritas a mano (`Text` vs `AutoString`, nombres de constraints), y autogenerate
+  propone borrar los `UNIQUE` de `user.email` y `category.slug` y el `ON DELETE RESTRICT` de
+  `post.category_id`. Quitá esas operaciones del archivo generado.
+- No reutilizar `doc_key` después de modificar el .docx fuera del editor: ONLYOFFICE sirve su
+  versión cacheada. Generá una nueva con `_nueva_clave()`.
+- No modificar un escrito con `estado == "finalizado"` (archivo ni fila): es inmutable por diseño.
+- No escribir el archivo del escrito directo: usar `_almacenar` (verifica magic bytes `PK\x03\x04`
+  y escribe atómico temp+rename).
+- No relajar las validaciones de `routers/onlyoffice_webhook.py` (firma, JWT, `operation`) para
+  "hacer andar" un callback: el problema casi siempre es de URLs o de secreto distinto.
+- No commitear `.env`, `backend/.env` ni `frontend/.env.local`. `ONLYOFFICE_JWT_SECRET` debe tener
+  ≥32 caracteres (lo validan `make check-env` y el cliente) y ser el mismo en backend y onlyoffice.
+- No correr `make limpiar` / `docker compose down -v` sin querer: borra DB, uploads, escritos y
+  caché de ONLYOFFICE.
+- No convertir `guardar` en bloqueante ni correr el backend con lógica que dependa de memoria de
+  proceso: la confirmación del forcesave llega por otro request y se coordina vía DB.
+- No confiar en la sección "Observabilidad y audit" del README: `observability.py`, `audit.py`,
+  la tabla `auditlog` y `/admin/audit` todavía no existen en el código.

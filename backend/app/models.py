@@ -31,13 +31,6 @@ class Category(SQLModel, table=True):
 
     posts: list["Post"] = Relationship(back_populates="category")
 
-class PruebaDesdeModelo(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(unique=True, max_length=80)
-    slug: str = Field(unique=True, index=True, max_length=80)
-
-    posts: list["Post"] = Relationship(back_populates="category")    
-
 
 class Post(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
