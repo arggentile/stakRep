@@ -19,6 +19,7 @@ from app.routers import (
     onlyoffice_webhook,
     posts,
     puma,
+    usuarios,
 )
 
 
@@ -62,6 +63,7 @@ app.include_router(escritos.router)
 app.include_router(expedientes.router)
 app.include_router(onlyoffice_webhook.router)
 app.include_router(puma.router)
+app.include_router(usuarios.router)
 
 
 @app.get("/", tags=["root"])

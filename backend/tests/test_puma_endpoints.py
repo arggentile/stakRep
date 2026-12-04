@@ -132,8 +132,12 @@ def test_traduccion_de_errores(
 
 
 def test_sin_configurar_devuelve_503(client: TestClient, auth_headers: dict[str, str]) -> None:
-    """Sin override: usa el singleton real, que en el entorno de test no tiene PUMA_*."""
+    """Cliente sin PUMA_BASE_URL/PUMA_API_KEY: no depende de lo que haya en el .env."""
     _asociar_persona(client, auth_headers)
-    with client:  # dispara el lifespan para inicializar el singleton
+    app.dependency_overrides[get_puma_client] = lambda: PumaClient(base_url="", api_key="")
+    try:
         r = client.get("/puma/mis-expedientes", headers=auth_headers)
+    finally:
+        app.dependency_overrides.pop(get_puma_client, None)
     assert r.status_code == 503
+    assert r.json()["detail"] == "El servicio PUMA no está configurado"

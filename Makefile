@@ -105,6 +105,11 @@ migration:  ## Genera una migración con autogenerate (uso: make migration m="de
 	@[ -n "$(m)" ] || (echo "Uso: make migration m=\"descripcion del cambio\""; exit 1)
 	$(DC) exec backend uv run alembic revision --autogenerate -m "$(m)"
 
+.PHONY: admin
+admin:  ## Marca un usuario como administrador (uso: make admin email="x@y.com")
+	@[ -n "$(email)" ] || (echo "Uso: make admin email=\"usuario@dominio\""; exit 1)
+	$(DC) exec backend uv run python -m app.cli admin "$(email)"
+
 # ------------------------------------------------------------------
 # Limpieza
 # ------------------------------------------------------------------

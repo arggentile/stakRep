@@ -51,3 +51,9 @@ def get_current_user(
     if not user:
         raise credentials_error
     return user
+
+
+def get_current_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo un administrador puede hacer esto")
+    return user
