@@ -2,15 +2,11 @@
 
 import { use, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import {
-  expedientesApi,
-  rutaMovimientosPuma,
-  urlApi,
-  type ConsultaPuma,
-} from "@/lib/expedientes"
+import { expedientesApi, rutaMovimientosPuma } from "@/lib/expedientes"
+import { urlApi, type ConsultaPuma } from "@/lib/puma"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { Input } from "@/components/ui/input"
-import { DatosView } from "@/components/datos-view"
+import { DatosView, extraerLista } from "@/components/datos-view"
 import {
   PumaCargando,
   PumaError,
@@ -113,15 +109,4 @@ function ListaMovimientos({ datos }: { datos: unknown }) {
       )}
     </div>
   )
-}
-
-function extraerLista(datos: unknown): unknown[] | null {
-  if (Array.isArray(datos)) return datos
-  // Solo un sobre de una única clave ({movimientos: [...]}): si hubiera más campos,
-  // extraer la lista los escondería.
-  if (typeof datos === "object" && datos !== null) {
-    const valores = Object.values(datos)
-    if (valores.length === 1 && Array.isArray(valores[0])) return valores[0]
-  }
-  return null
 }

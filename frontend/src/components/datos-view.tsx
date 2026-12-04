@@ -140,3 +140,17 @@ function Lista({ items, nivel }: { items: unknown[]; nivel: number }) {
     </ol>
   )
 }
+
+/**
+ * Si `datos` es una lista, o un sobre con una única clave que es una lista
+ * ({movimientos: [...]}), devuelve esa lista. Si hubiera más campos, extraer la lista
+ * los escondería: en ese caso devuelve null.
+ */
+export function extraerLista(datos: unknown): unknown[] | null {
+  if (Array.isArray(datos)) return datos
+  if (typeof datos === "object" && datos !== null) {
+    const valores = Object.values(datos)
+    if (valores.length === 1 && Array.isArray(valores[0])) return valores[0]
+  }
+  return null
+}

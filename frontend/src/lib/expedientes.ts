@@ -1,4 +1,5 @@
-import { API_URL, apiDelete, apiGet, apiGetConHeaders, apiPatch, apiPost } from "@/lib/api"
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api"
+import { consultarPuma } from "@/lib/puma"
 
 export interface Expediente {
   id: number
@@ -29,18 +30,6 @@ export const expedientesApi = {
   movimientosPuma: (id: number) => consultarPuma(rutaMovimientosPuma(id)),
 }
 
-/** Resultado de una consulta a PUMA a través del backend. */
-export interface ConsultaPuma {
-  /** Respuesta de PUMA tal cual (sin schema documentado). */
-  datos: unknown
-  /** URL del backend que llamó el navegador. */
-  urlApi: string
-  /** URL que el backend consultó en PUMA (apikey enmascarada). */
-  urlPuma: string | null
-}
-
-export const HEADER_URL_PUMA = "X-Puma-Url"
-
 export function rutaDetallePuma(id: number, expand: string[]): string {
   const q = expand.length ? `?${new URLSearchParams({ expand: expand.join(",") })}` : ""
   return `/expedientes/${id}/puma/detalle${q}`
@@ -48,13 +37,4 @@ export function rutaDetallePuma(id: number, expand: string[]): string {
 
 export function rutaMovimientosPuma(id: number): string {
   return `/expedientes/${id}/puma/movimientos`
-}
-
-export function urlApi(ruta: string): string {
-  return `${API_URL}${ruta}`
-}
-
-async function consultarPuma(ruta: string): Promise<ConsultaPuma> {
-  const { data, headers } = await apiGetConHeaders<unknown>(ruta)
-  return { datos: data, urlApi: urlApi(ruta), urlPuma: headers.get(HEADER_URL_PUMA) }
 }

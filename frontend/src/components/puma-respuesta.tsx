@@ -5,7 +5,8 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api"
-import { expedientesApi, HEADER_URL_PUMA, type Expediente } from "@/lib/expedientes"
+import { expedientesApi, type Expediente } from "@/lib/expedientes"
+import { HEADER_URL_PUMA } from "@/lib/puma"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { DatosView } from "@/components/datos-view"
@@ -173,6 +174,47 @@ function FilaUrl({
   )
 }
 
+export const EXPANSIONES_PUMA = [
+  { valor: "intervinientes", texto: "Intervinientes" },
+  { valor: "computo_pena", texto: "Cómputo de pena" },
+] as const
+
+/** Botones para elegir qué `expand` pedirle a PUMA. */
+export function PumaExpand({
+  valor,
+  onChange,
+}: {
+  valor: string[]
+  onChange: (v: string[]) => void
+}) {
+  const alternar = (x: string) =>
+    onChange(valor.includes(x) ? valor.filter((v) => v !== x) : [...valor, x].sort())
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-slate-500">Incluir:</span>
+      {EXPANSIONES_PUMA.map((e) => {
+        const activo = valor.includes(e.valor)
+        return (
+          <button
+            key={e.valor}
+            type="button"
+            onClick={() => alternar(e.valor)}
+            aria-pressed={activo}
+            className={cn(
+              "rounded-full border px-3 py-1 text-sm transition",
+              activo
+                ? "border-brand-500 bg-brand-500 text-white"
+                : "border-slate-300 bg-white text-slate-700 hover:border-slate-400",
+            )}
+          >
+            {e.texto}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function PumaCargando() {
   return (
     <div className="space-y-3" aria-busy="true">
@@ -184,14 +226,22 @@ export function PumaCargando() {
   )
 }
 
-export function PumaError({ error }: { error: unknown }) {
+/** `ayuda` reemplaza el texto de ayuda para algún status puntual. */
+export function PumaError({
+  error,
+  ayuda: ayudaPropia,
+}: {
+  error: unknown
+  ayuda?: Partial<Record<number, string>>
+}) {
   const status = error instanceof ApiError ? error.status : 0
   const mensaje = error instanceof Error ? error.message : "Error consultando PUMA"
-  const ayuda: Record<number, string> = {
+  const ayuda: Partial<Record<number, string>> = {
     400: "Pedile a un administrador que asigne tu persona de PUMA a tu usuario.",
     403: "Tu persona de PUMA no tiene permiso para ver este expediente.",
     404: "Revisá que el ID de PUMA del expediente sea correcto.",
     503: "La conexión con PUMA no está configurada en este servidor.",
+    ...ayudaPropia,
   }
   return (
     <div className="rounded-xl border border-red-200 bg-red-50 p-5">

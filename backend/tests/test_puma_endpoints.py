@@ -105,3 +105,39 @@ def test_sin_configurar_devuelve_503(client: TestClient, auth_headers: dict[str,
         app.dependency_overrides.pop(get_puma_client, None)
     assert r.status_code == 503
     assert r.json()["detail"] == "El servicio PUMA no está configurado"
+
+
+def test_mis_expedientes_filtros_y_url_puma(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    """Lo que usa la pantalla /puma/mis-expedientes: carátula, página, expand y X-Puma-Url."""
+    persona = asociar_persona(client, auth_headers)
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True, "data": []})
+
+    puma_handler[0] = handler
+    r = client.get(
+        "/puma/mis-expedientes",
+        params={"caratula": "Pérez c/ García", "page": 2, "expand": "intervinientes"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    params = vistos[0].url.params
+    assert params["id_persona"] == persona
+    assert params["caratula"] == "Pérez c/ García"
+    assert params["page"] == "2"
+    assert params["expand"] == "intervinientes"
+    url_puma = r.headers["x-puma-url"]
+    assert "/test-expjud-choique-mis-expedientes/" in url_puma
+    assert "apikey=***" in url_puma
+
+
+def test_mis_expedientes_page_invalida(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    asociar_persona(client, auth_headers)
+    r = client.get("/puma/mis-expedientes", params={"page": 0}, headers=auth_headers)
+    assert r.status_code == 422

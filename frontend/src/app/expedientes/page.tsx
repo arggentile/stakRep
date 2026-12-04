@@ -58,9 +58,14 @@ export default function ExpedientesPage() {
           <h1 className="text-3xl font-bold tracking-tight">Expedientes</h1>
           <p className="mt-1 text-slate-500">Expedientes vinculados con PUMA.</p>
         </div>
-        <Link href="/expedientes/nuevo">
-          <Button>Nuevo expediente</Button>
-        </Link>
+        <div className="flex gap-2">
+          <Link href="/puma/mis-expedientes">
+            <Button variant="secondary">Mis expedientes en PUMA</Button>
+          </Link>
+          <Link href="/expedientes/nuevo">
+            <Button>Nuevo expediente</Button>
+          </Link>
+        </div>
       </header>
 
       <form onSubmit={buscar} className="flex max-w-xl gap-2">
