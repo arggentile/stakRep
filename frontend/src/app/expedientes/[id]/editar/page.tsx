@@ -26,7 +26,7 @@ export default function EditarExpedientePage({ params }: { params: Promise<{ id:
   if (!exp) return <p className="text-slate-500">No encontrado.</p>
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href={`/expedientes/${exp.id}`} className="text-sm text-brand-600 hover:underline">
         ← Volver al expediente
       </Link>

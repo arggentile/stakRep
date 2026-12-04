@@ -2,9 +2,88 @@
 
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
+import type { ColumnDef } from "@tanstack/react-table"
+import { Download, PenLine, Plus } from "lucide-react"
+import { toast } from "sonner"
 import { escritosApi, type Escrito } from "@/lib/escritos"
 import { formatDate } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ColumnaOrdenable, DataTable } from "@/components/data-table"
+
+const columnas: ColumnDef<Escrito>[] = [
+  {
+    accessorKey: "referencia",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Referencia" />,
+    cell: ({ row }) => (
+      <Link
+        href={`/escritos/${row.original.id}`}
+        className="font-mono text-xs font-medium text-primary hover:underline"
+      >
+        {row.original.referencia}
+      </Link>
+    ),
+  },
+  {
+    accessorKey: "asunto",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Asunto" />,
+    cell: ({ row }) => <span className="font-medium">{row.original.asunto}</span>,
+  },
+  {
+    accessorKey: "tipo",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Tipo" />,
+    cell: ({ row }) => <span className="capitalize text-muted-foreground">{row.original.tipo}</span>,
+  },
+  {
+    accessorKey: "estado",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Estado" />,
+    cell: ({ row }) =>
+      row.original.estado === "finalizado" ? (
+        <Badge variant="exito">Finalizado</Badge>
+      ) : (
+        <Badge variant="advertencia">Borrador</Badge>
+      ),
+  },
+  {
+    accessorKey: "updated_at",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Modificado" />,
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">{formatDate(row.original.updated_at)}</span>
+    ),
+  },
+  {
+    id: "acciones",
+    header: () => <span className="sr-only">Acciones</span>,
+    cell: ({ row }) => {
+      const e = row.original
+      return (
+        <div className="text-right">
+          {e.estado === "finalizado" ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                escritosApi
+                  .descargar(e.id)
+                  .catch((err) => toast.error(`No se pudo descargar: ${err.message}`))
+              }
+            >
+              <Download />
+              Descargar .docx
+            </Button>
+          ) : (
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/escritos/${e.id}/redactar`}>
+                <PenLine />
+                Continuar
+              </Link>
+            </Button>
+          )}
+        </div>
+      )
+    },
+  },
+]
 
 export default function EscritosPage() {
   const { data: escritos, isLoading } = useQuery<Escrito[]>({
@@ -14,90 +93,34 @@ export default function EscritosPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-end justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Mis escritos</h1>
-          <p className="mt-1 text-slate-500">Documentos .docx editables con ONLYOFFICE.</p>
+          <p className="mt-1 text-muted-foreground">Documentos .docx editables con ONLYOFFICE.</p>
         </div>
-        <Link href="/escritos/nuevo">
-          <Button>Redactar escrito</Button>
-        </Link>
+        <Button asChild>
+          <Link href="/escritos/nuevo">
+            <Plus />
+            Redactar escrito
+          </Link>
+        </Button>
       </header>
 
-      {isLoading ? (
-        <p className="text-slate-500">Cargando…</p>
-      ) : escritos && escritos.length > 0 ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-slate-600">
-              <tr>
-                <th className="px-4 py-2">Referencia</th>
-                <th className="px-4 py-2">Asunto</th>
-                <th className="px-4 py-2">Tipo</th>
-                <th className="px-4 py-2">Estado</th>
-                <th className="px-4 py-2">Modificado</th>
-                <th className="px-4 py-2 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {escritos.map((e) => (
-                <tr key={e.id} className="border-t border-slate-100 hover:bg-slate-50">
-                  <td className="px-4 py-2 font-mono text-xs text-slate-700">
-                    <Link href={`/escritos/${e.id}`} className="text-brand-600 hover:underline">
-                      {e.referencia}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-2">{e.asunto}</td>
-                  <td className="px-4 py-2 capitalize text-slate-600">{e.tipo}</td>
-                  <td className="px-4 py-2">
-                    {e.estado === "finalizado" ? (
-                      <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
-                        Finalizado
-                      </span>
-                    ) : (
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                        Borrador
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-xs text-slate-500">{formatDate(e.updated_at)}</td>
-                  <td className="px-4 py-2 text-right">
-                    {e.estado === "finalizado" ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          escritosApi
-                            .descargar(e.id)
-                            .catch((err) => alert(`No se pudo descargar: ${err.message}`))
-                        }
-                        className="text-sm text-brand-600 hover:underline"
-                      >
-                        Descargar .docx
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/escritos/${e.id}/redactar`}
-                        className="text-sm text-brand-600 hover:underline"
-                      >
-                        Continuar
-                      </Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {!isLoading && escritos?.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center">
+          <p className="text-muted-foreground">Todavía no hay escritos.</p>
+          <Button asChild variant="link">
+            <Link href="/escritos/nuevo">Redactar el primero →</Link>
+          </Button>
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center">
-          <p className="text-slate-600">Todavía no hay escritos.</p>
-          <Link
-            href="/escritos/nuevo"
-            className="mt-3 inline-block text-sm font-medium text-brand-600 hover:underline"
-          >
-            Redactar el primero →
-          </Link>
-        </div>
+        <DataTable
+          columns={columnas}
+          data={escritos}
+          cargando={isLoading}
+          buscador="Buscar por referencia, asunto o tipo…"
+          porPagina={15}
+        />
       )}
     </div>
   )

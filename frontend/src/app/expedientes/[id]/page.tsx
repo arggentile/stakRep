@@ -43,7 +43,7 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
   }
 
   return (
-    <article className="mx-auto max-w-3xl space-y-6">
+    <article className="space-y-6">
       <header>
         <Link href="/expedientes" className="text-sm text-brand-600 hover:underline">
           ← Volver

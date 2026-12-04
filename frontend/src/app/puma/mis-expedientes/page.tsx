@@ -2,11 +2,12 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { pumaApi, rutaMisExpedientes, urlApi, type ConsultaPuma } from "@/lib/puma"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Paginacion, VeloCargando } from "@/components/data-table"
 import { DatosView, extraerLista } from "@/components/datos-view"
 import {
   PumaCargando,
@@ -36,6 +37,8 @@ export default function MisExpedientesPumaPage() {
     enabled: !!token,
     retry: false,
     staleTime: 60_000,
+    // Al paginar o filtrar se mantiene el resultado anterior con el velo "Cargando…".
+    placeholderData: keepPreviousData,
   })
 
   const buscar = (e: React.FormEvent) => {
@@ -56,7 +59,7 @@ export default function MisExpedientesPumaPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <header className="space-y-4">
         <Link href="/expedientes" className="text-sm text-brand-600 hover:underline">
           ← Volver a expedientes
@@ -116,7 +119,7 @@ export default function MisExpedientesPumaPage() {
               caratula={caratula}
               page={page}
               setPage={setPage}
-              cargando={consulta.isFetching}
+              cargando={consulta.isPlaceholderData}
             />
           )}
         </PumaResultado>
@@ -155,7 +158,9 @@ function ListaMisExpedientes({
               ? `Ningún expediente coincide con “${caratula}”.`
               : "No tenés expedientes en PUMA."}
         </div>
-        {page > 1 && <Paginacion page={page} setPage={setPage} hayMas={false} cargando={cargando} />}
+        {page > 1 && (
+          <PaginacionPuma page={page} setPage={setPage} hayMas={false} cargando={cargando} />
+        )}
       </div>
     )
 
@@ -165,13 +170,18 @@ function ListaMisExpedientes({
         {lista.length} expedientes en la página {page}
         {caratula && <> · carátula “{caratula}”</>}
       </p>
-      <DatosView valor={lista} />
-      <Paginacion page={page} setPage={setPage} hayMas cargando={cargando} />
+      <div className="relative">
+        <div className={cargando ? "pointer-events-none opacity-40 transition-opacity" : "transition-opacity"}>
+          <DatosView valor={lista} />
+        </div>
+        {cargando && <VeloCargando texto="Consultando PUMA…" />}
+      </div>
+      <PaginacionPuma page={page} setPage={setPage} hayMas cargando={cargando} />
     </div>
   )
 }
 
-function Paginacion({
+function PaginacionPuma({
   page,
   setPage,
   hayMas,
@@ -183,24 +193,13 @@ function Paginacion({
   cargando: boolean
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={page <= 1 || cargando}
-        onClick={() => setPage(page - 1)}
-      >
-        ← Anterior
-      </Button>
-      <span className="text-sm text-slate-500">Página {page}</span>
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={!hayMas || cargando}
-        onClick={() => setPage(page + 1)}
-      >
-        Siguiente →
-      </Button>
-    </div>
+    <Paginacion
+      pagina={page}
+      hayAnterior={page > 1}
+      hayMas={hayMas}
+      cargando={cargando}
+      onAnterior={() => setPage(page - 1)}
+      onSiguiente={() => setPage(page + 1)}
+    />
   )
 }

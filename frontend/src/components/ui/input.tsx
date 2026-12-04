@@ -1,43 +1,50 @@
-import { forwardRef, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes } from "react"
+import * as React from "react"
+
 import { cn } from "@/lib/utils"
+import { Label as LabelPrimitive } from "@/components/ui/label"
 
-const base =
-  "block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm " +
-  "placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 " +
-  "disabled:opacity-50"
+const fieldBase =
+  "w-full rounded-md border border-input bg-card px-3 text-base shadow-sm transition-colors " +
+  "placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 " +
+  "focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-  ({ className, ...props }, ref) => (
-    <input ref={ref} className={cn(base, className)} {...props} />
+const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
+  ({ className, type, ...props }, ref) => (
+    <input
+      type={type}
+      className={cn(
+        "flex h-9 py-1 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground",
+        fieldBase,
+        className,
+      )}
+      ref={ref}
+      {...props}
+    />
   ),
 )
 Input.displayName = "Input"
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, ...props }, ref) => (
-    <textarea ref={ref} className={cn(base, "min-h-28", className)} {...props} />
-  ),
-)
-Textarea.displayName = "Textarea"
+// Re-exportado acá porque las páginas existentes lo importan de "@/components/ui/input".
+export { Textarea } from "@/components/ui/textarea"
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
+/** Select nativo con el estilo de los inputs. */
+const Select = React.forwardRef<HTMLSelectElement, React.ComponentProps<"select">>(
   ({ className, children, ...props }, ref) => (
-    <select ref={ref} className={cn(base, className)} {...props}>
+    <select ref={ref} className={cn("flex h-9 py-1", fieldBase, className)} {...props}>
       {children}
     </select>
   ),
 )
 Select.displayName = "Select"
 
-export function Label({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) {
-  return (
-    <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-slate-700">
-      {children}
-    </label>
-  )
+/** Etiqueta de campo de formulario (bloque, con margen inferior). */
+function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive>) {
+  return <LabelPrimitive className={cn("mb-1.5 block", className)} {...props} />
 }
 
-export function FieldError({ children }: { children?: React.ReactNode }) {
+function FieldError({ children }: { children?: React.ReactNode }) {
   if (!children) return null
-  return <p className="mt-1 text-sm text-red-600">{children}</p>
+  return <p className="mt-1 text-sm text-destructive">{children}</p>
 }
+
+export { FieldError, Input, Label, Select }

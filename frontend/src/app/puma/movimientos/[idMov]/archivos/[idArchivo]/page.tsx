@@ -70,7 +70,7 @@ function ArchivoMovimiento({ idMov, idArchivo }: { idMov: string; idArchivo: str
     : { href: "/puma/mis-expedientes", texto: "← Volver a mis expedientes en PUMA" }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
       <header className="space-y-4">
         <Link href={volver.href} className="text-sm text-brand-600 hover:underline">
           {volver.texto}

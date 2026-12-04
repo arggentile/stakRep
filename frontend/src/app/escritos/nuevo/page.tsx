@@ -54,7 +54,7 @@ export default function NuevoEscritoPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <h1 className="text-2xl font-bold">Redactar escrito</h1>
       <p className="mt-1 text-sm text-slate-500">
         Con estos datos se arma el documento inicial. El texto se redacta en el paso siguiente.
