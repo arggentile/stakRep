@@ -1,10 +1,15 @@
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
+/** URL base del backend (la que usa el navegador). */
+export const API_URL = API
+
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  headers?: Headers
+  constructor(status: number, message: string, headers?: Headers) {
     super(message)
     this.status = status
+    this.headers = headers
   }
 }
 
@@ -22,7 +27,7 @@ async function handle(r: Response) {
     } catch {
       /* ignore */
     }
-    throw new ApiError(r.status, msg)
+    throw new ApiError(r.status, msg, r.headers)
   }
   if (r.status === 204) return null
   return r.json()
@@ -36,6 +41,13 @@ function authHeaders(): Record<string, string> {
 export async function apiGet<T>(path: string): Promise<T> {
   const r = await fetch(`${API}${path}`, { headers: authHeaders() })
   return handle(r) as Promise<T>
+}
+
+/** Como apiGet, pero devuelve también los headers de la respuesta. */
+export async function apiGetConHeaders<T>(path: string): Promise<{ data: T; headers: Headers }> {
+  const r = await fetch(`${API}${path}`, { headers: authHeaders() })
+  const data = (await handle(r)) as T
+  return { data, headers: r.headers }
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {

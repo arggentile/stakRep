@@ -6,7 +6,7 @@ Sin ownership: cualquier usuario logueado puede crear, editar y borrar.
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -91,6 +91,7 @@ def obtener_expediente(
 
 @router.get("/{expediente_id}/puma/detalle")
 async def detalle_expediente_puma(
+    response: Response,
     expediente_id: int,
     expand: str | None = None,
     session: Session = Depends(get_session),
@@ -106,12 +107,14 @@ async def detalle_expediente_puma(
     return await llamar_puma(
         puma.detalle_expediente(
             str(expediente.id_expediente_puma), persona_puma(user), expand=expand
-        )
+        ),
+        response,
     )
 
 
 @router.get("/{expediente_id}/puma/movimientos")
 async def movimientos_expediente_puma(
+    response: Response,
     expediente_id: int,
     expand: str | None = None,
     session: Session = Depends(get_session),
@@ -126,7 +129,8 @@ async def movimientos_expediente_puma(
     return await llamar_puma(
         puma.movimientos_expediente(
             str(expediente.id_expediente_puma), persona_puma(user), expand=expand
-        )
+        ),
+        response,
     )
 
 

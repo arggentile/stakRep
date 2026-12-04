@@ -2,9 +2,16 @@
 
 import { use, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { expedientesApi } from "@/lib/expedientes"
+import { expedientesApi, rutaDetallePuma, urlApi, type ConsultaPuma } from "@/lib/expedientes"
 import { useRequireAuth } from "@/lib/use-require-auth"
-import { PumaCargando, PumaError, PumaHeader, PumaResultado } from "@/components/puma-respuesta"
+import {
+  PumaCargando,
+  PumaError,
+  PumaHeader,
+  PumaResultado,
+  PumaUrls,
+  urlPumaDeError,
+} from "@/components/puma-respuesta"
 
 const EXPANSIONES = [
   { valor: "intervinientes", texto: "Intervinientes" },
@@ -17,7 +24,7 @@ export default function ExpedientePumaPage({ params }: { params: Promise<{ id: s
   const token = useRequireAuth()
   const [expand, setExpand] = useState<string[]>([])
 
-  const detalle = useQuery<unknown>({
+  const detalle = useQuery<ConsultaPuma>({
     queryKey: ["expediente", expedienteId, "puma-detalle", expand],
     queryFn: () => expedientesApi.detallePuma(expedienteId, expand),
     enabled: !!token,
@@ -63,12 +70,18 @@ export default function ExpedientePumaPage({ params }: { params: Promise<{ id: s
         })}
       </div>
 
+      <PumaUrls
+        urlApi={urlApi(rutaDetallePuma(expedienteId, expand))}
+        urlPuma={detalle.data?.urlPuma ?? urlPumaDeError(detalle.error)}
+        consultando={detalle.isFetching}
+      />
+
       {detalle.isLoading || !token ? (
         <PumaCargando />
       ) : detalle.isError ? (
         <PumaError error={detalle.error} />
       ) : (
-        <PumaResultado respuesta={detalle.data} />
+        <PumaResultado respuesta={detalle.data?.datos} />
       )}
     </div>
   )

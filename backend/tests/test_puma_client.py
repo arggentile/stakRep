@@ -54,8 +54,13 @@ def test_rechaza_run_mode_invalido() -> None:
 
 async def test_detalle_expediente_arma_url_y_params() -> None:
     pedidos, handler = _capturar()
-    data = await _cliente(handler).detalle_expediente("EXP-1", PERSONA, expand="intervinientes")
-    assert data == {"success": True, "data": []}
+    res = await _cliente(handler).detalle_expediente("EXP-1", PERSONA, expand="intervinientes")
+    assert res.datos == {"success": True, "data": []}
+    assert res.url.startswith(
+        f"{BASE}/test-expjud-choique-detalle-expediente/expjud/api/v1/expediente/detalle-expediente?"
+    )
+    assert "apikey=***" in res.url
+    assert "clave-secreta" not in res.url
     req = pedidos[0]
     assert req.method == "GET"
     assert req.url.path == (
@@ -127,8 +132,18 @@ async def test_error_4xx(codigo: int) -> None:
 
 async def test_error_5xx() -> None:
     c = _cliente(lambda req: httpx.Response(503))
-    with pytest.raises(PumaServidorError, match="503"):
+    with pytest.raises(PumaServidorError, match="503") as exc:
         await c.mis_expedientes(PERSONA)
+    assert exc.value.url is not None
+    assert "apikey=***" in exc.value.url
+    assert "clave-secreta" not in exc.value.url
+
+
+async def test_error_de_validacion_sin_url() -> None:
+    _, handler = _capturar()
+    with pytest.raises(PumaValidacionError) as exc:
+        await _cliente(handler).mis_expedientes("no-uuid")
+    assert exc.value.url is None
 
 
 async def test_timeout() -> None:

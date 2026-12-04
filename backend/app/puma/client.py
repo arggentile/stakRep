@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 import ssl
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -31,7 +32,7 @@ class _OcultarApiKey(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         mensaje = record.getMessage()
         if "apikey=" in mensaje.lower():
-            record.msg = _APIKEY_RE.sub(r"\1***", mensaje)
+            record.msg = url_sin_apikey(mensaje)
             record.args = ()
         return True
 
@@ -48,7 +49,13 @@ _PREFIJOS = {"local": "test", "dev": "test", "prod": "prod"}
 
 
 class PumaError(RuntimeError):
-    """Base de todos los errores del cliente PUMA."""
+    """Base de todos los errores del cliente PUMA.
+
+    `url` es la URL consultada con la apikey enmascarada (None si el error ocurrió antes
+    de armar la consulta: validación o configuración).
+    """
+
+    url: str | None = None
 
 
 class PumaConfigError(PumaError):
@@ -69,6 +76,16 @@ class PumaClienteError(PumaError):
 
 class PumaServidorError(PumaError):
     """La API respondió 5xx, no respondió a tiempo, falló la red o devolvió algo no-JSON."""
+
+
+@dataclass(frozen=True)
+class PumaRespuesta:
+    datos: Any
+    url: str  # URL consultada, con la apikey enmascarada
+
+
+def url_sin_apikey(url: httpx.URL | str) -> str:
+    return _APIKEY_RE.sub(r"\1***", str(url))
 
 
 def _uuid_valido(valor: UUID | str | None) -> bool:
@@ -118,7 +135,7 @@ class PumaClient:
     # ------------------------------------------------------------------
     async def detalle_expediente(
         self, id_expediente: str, id_persona: UUID | str, expand: str | None = None
-    ) -> Any:
+    ) -> PumaRespuesta:
         """`expand` admite p. ej. "intervinientes,computo_pena"."""
         self._validar_persona(id_persona)
         self._validar_expediente(id_expediente)
@@ -130,7 +147,7 @@ class PumaClient:
 
     async def movimientos_expediente(
         self, id_expediente: str, id_persona: UUID | str, expand: str | None = None
-    ) -> Any:
+    ) -> PumaRespuesta:
         self._validar_persona(id_persona)
         self._validar_expediente(id_expediente)
         return await self._get(
@@ -147,7 +164,7 @@ class PumaClient:
         es_archivo_principal: bool,
         id_notificacion: str | None = None,
         expand: str | None = None,
-    ) -> Any:
+    ) -> PumaRespuesta:
         self._validar_persona(id_persona)
         return await self._get(
             "movimiento-archivo",
@@ -169,7 +186,7 @@ class PumaClient:
         caratula: str | None = None,
         page: int | None = None,
         expand: str | None = None,
-    ) -> Any:
+    ) -> PumaRespuesta:
         self._validar_persona(id_persona)
         return await self._get(
             "mis-expedientes",
@@ -196,36 +213,41 @@ class PumaClient:
             f"/expjud/api/v1/expediente/{ruta}"
         )
 
-    async def _get(self, servicio: str, ruta: str, params: dict[str, Any]) -> Any:
+    async def _get(self, servicio: str, ruta: str, params: dict[str, Any]) -> PumaRespuesta:
         if not self.base_url or not self._api_key:
             raise PumaConfigError("El servicio PUMA no está configurado")
 
         # None = parámetro opcional ausente: no se manda (igual que el PHP).
         query = {k: str(v) for k, v in params.items() if v is not None}
-        url = self.url(servicio, ruta)
-        logger.info("PUMA GET %s params=%s", url, query)  # sin apikey
         query["apikey"] = self._api_key
+        url = httpx.URL(self.url(servicio, ruta), params=query)
+        visible = url_sin_apikey(url)
+        logger.info("PUMA GET %s", visible)
+
+        def error(exc: PumaError) -> PumaError:
+            exc.url = visible
+            return exc
 
         try:
-            r = await self._http.get(url, params=query)
+            r = await self._http.get(url)
         except httpx.TimeoutException as e:
             logger.warning("PUMA timeout en %s", ruta)
-            raise PumaServidorError("PUMA no respondió a tiempo") from e
+            raise error(PumaServidorError("PUMA no respondió a tiempo")) from e
         except httpx.HTTPError as e:
             logger.warning("PUMA error de red en %s: %s", ruta, type(e).__name__)
-            raise PumaServidorError("No se pudo conectar con PUMA") from e
+            raise error(PumaServidorError("No se pudo conectar con PUMA")) from e
 
         if r.status_code >= 500:
             logger.warning("PUMA %s respondió %s", ruta, r.status_code)
-            raise PumaServidorError(f"PUMA respondió {r.status_code}")
+            raise error(PumaServidorError(f"PUMA respondió {r.status_code}"))
         if r.status_code >= 400:
             logger.info("PUMA %s respondió %s", ruta, r.status_code)
-            raise PumaClienteError(r.status_code, f"PUMA respondió {r.status_code}")
+            raise error(PumaClienteError(r.status_code, f"PUMA respondió {r.status_code}"))
 
         try:
-            return r.json()
+            return PumaRespuesta(datos=r.json(), url=visible)
         except ValueError as e:
-            raise PumaServidorError("PUMA devolvió una respuesta que no es JSON") from e
+            raise error(PumaServidorError("PUMA devolvió una respuesta que no es JSON")) from e
 
 
 # ----------------------------------------------------------------------

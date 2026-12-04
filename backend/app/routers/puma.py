@@ -7,7 +7,7 @@ devuelven tal cual (no hay schema documentado).
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.auth import get_current_user
 from app.models import User
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/puma", tags=["puma"])
 
 @router.get("/mis-expedientes")
 async def mis_expedientes(
+    response: Response,
     caratula: str | None = None,
     page: int | None = Query(default=None, ge=1),
     expand: str | None = None,
@@ -26,36 +27,40 @@ async def mis_expedientes(
     puma: PumaClient = Depends(get_puma_client),
 ) -> Any:
     return await llamar_puma(
-        puma.mis_expedientes(persona_puma(user), caratula=caratula, page=page, expand=expand)
+        puma.mis_expedientes(persona_puma(user), caratula=caratula, page=page, expand=expand),
+        response,
     )
 
 
 @router.get("/expedientes/{id_expediente}/detalle")
 async def detalle_expediente(
+    response: Response,
     id_expediente: str,
     expand: str | None = None,
     user: User = Depends(get_current_user),
     puma: PumaClient = Depends(get_puma_client),
 ) -> Any:
     return await llamar_puma(
-        puma.detalle_expediente(id_expediente, persona_puma(user), expand=expand)
+        puma.detalle_expediente(id_expediente, persona_puma(user), expand=expand), response
     )
 
 
 @router.get("/expedientes/{id_expediente}/movimientos")
 async def movimientos_expediente(
+    response: Response,
     id_expediente: str,
     expand: str | None = None,
     user: User = Depends(get_current_user),
     puma: PumaClient = Depends(get_puma_client),
 ) -> Any:
     return await llamar_puma(
-        puma.movimientos_expediente(id_expediente, persona_puma(user), expand=expand)
+        puma.movimientos_expediente(id_expediente, persona_puma(user), expand=expand), response
     )
 
 
 @router.get("/movimientos/{id_expediente_movimiento}/archivos/{id_archivo}")
 async def archivo_movimiento(
+    response: Response,
     id_expediente_movimiento: str,
     id_archivo: str,
     es_archivo_principal: bool = False,
@@ -72,5 +77,6 @@ async def archivo_movimiento(
             es_archivo_principal,
             id_notificacion=id_notificacion,
             expand=expand,
-        )
+        ),
+        response,
     )

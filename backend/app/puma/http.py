@@ -4,15 +4,19 @@ from collections.abc import Awaitable
 from typing import Any
 from uuid import UUID
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Response, status
 
 from app.models import User
 from app.puma.client import (
     PumaClienteError,
     PumaConfigError,
     PumaError,
+    PumaRespuesta,
     PumaValidacionError,
 )
+
+# Header con la URL consultada a PUMA (apikey enmascarada), para mostrarla en el front.
+HEADER_URL_PUMA = "X-Puma-Url"
 
 
 def persona_puma(user: User) -> UUID:
@@ -24,22 +28,33 @@ def persona_puma(user: User) -> UUID:
     return user.id_persona_puma
 
 
-async def llamar_puma(coro: Awaitable[Any]) -> Any:
-    """Traduce los errores del cliente PUMA a respuestas HTTP con mensaje en español."""
+async def llamar_puma(coro: Awaitable[PumaRespuesta], response: Response) -> Any:
+    """Ejecuta la consulta, devuelve los datos de PUMA y agrega el header X-Puma-Url.
+
+    Traduce los errores del cliente PUMA a respuestas HTTP con mensaje en español
+    (también con X-Puma-Url si la consulta llegó a armarse).
+    """
     try:
-        return await coro
-    except PumaValidacionError as e:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
-    except PumaConfigError as e:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
-    except PumaClienteError as e:
-        if e.status_code == status.HTTP_403_FORBIDDEN:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN, "No tenés acceso a ese expediente en PUMA"
-            ) from e
-        if e.status_code == status.HTTP_404_NOT_FOUND:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "No se encontró en PUMA") from e
-        # 401 (apikey mal) y otros 4xx son problema nuestro, no del usuario.
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error consultando PUMA") from e
+        resultado = await coro
     except PumaError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+        headers = {HEADER_URL_PUMA: e.url} if e.url else None
+        raise _http_error(e, headers) from e
+    response.headers[HEADER_URL_PUMA] = resultado.url
+    return resultado.datos
+
+
+def _http_error(e: PumaError, headers: dict[str, str] | None) -> HTTPException:
+    if isinstance(e, PumaValidacionError):
+        return HTTPException(status.HTTP_400_BAD_REQUEST, str(e), headers)
+    if isinstance(e, PumaConfigError):
+        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e), headers)
+    if isinstance(e, PumaClienteError):
+        if e.status_code == status.HTTP_403_FORBIDDEN:
+            return HTTPException(
+                status.HTTP_403_FORBIDDEN, "No tenés acceso a ese expediente en PUMA", headers
+            )
+        if e.status_code == status.HTTP_404_NOT_FOUND:
+            return HTTPException(status.HTTP_404_NOT_FOUND, "No se encontró en PUMA", headers)
+        # 401 (apikey mal) y otros 4xx son problema nuestro, no del usuario.
+        return HTTPException(status.HTTP_502_BAD_GATEWAY, "Error consultando PUMA", headers)
+    return HTTPException(status.HTTP_502_BAD_GATEWAY, str(e), headers)

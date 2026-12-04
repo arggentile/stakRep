@@ -5,7 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api"
-import { expedientesApi, type Expediente } from "@/lib/expedientes"
+import { expedientesApi, HEADER_URL_PUMA, type Expediente } from "@/lib/expedientes"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { DatosView } from "@/components/datos-view"
@@ -86,6 +86,90 @@ function PumaTabs({ expedienteId }: { expedienteId: number }) {
         )
       })}
     </nav>
+  )
+}
+
+/** URL de PUMA que viene en el header de una respuesta de error del backend, si la hay. */
+export function urlPumaDeError(error: unknown): string | null {
+  return error instanceof ApiError ? (error.headers?.get(HEADER_URL_PUMA) ?? null) : null
+}
+
+/** Las dos URLs de la consulta: navegador → backend y backend → PUMA. */
+export function PumaUrls({
+  urlApi,
+  urlPuma,
+  consultando,
+}: {
+  urlApi: string
+  urlPuma: string | null
+  consultando: boolean
+}) {
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h2 className="text-sm font-semibold text-slate-700">Consulta</h2>
+      <dl className="mt-3 space-y-3">
+        <FilaUrl
+          etiqueta="Llamada al backend"
+          detalle="navegador → API"
+          url={urlApi}
+          vacio=""
+        />
+        <FilaUrl
+          etiqueta="Consulta a PUMA"
+          detalle="API → PUMA"
+          url={urlPuma}
+          vacio={consultando ? "Esperando respuesta…" : "No se llegó a consultar PUMA."}
+        />
+      </dl>
+      <p className="mt-3 text-xs text-slate-400">
+        Por seguridad, la apikey de PUMA se muestra como <code>***</code>.
+      </p>
+    </section>
+  )
+}
+
+function FilaUrl({
+  etiqueta,
+  detalle,
+  url,
+  vacio,
+}: {
+  etiqueta: string
+  detalle: string
+  url: string | null
+  vacio: string
+}) {
+  const [copiado, setCopiado] = useState(false)
+  const copiar = async () => {
+    if (!url) return
+    await navigator.clipboard.writeText(url)
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 1500)
+  }
+  return (
+    <div>
+      <dt className="flex items-baseline gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+        {etiqueta}
+        <span className="font-normal normal-case tracking-normal text-slate-400">{detalle}</span>
+      </dt>
+      <dd className="mt-1 flex items-start gap-2">
+        {url ? (
+          <>
+            <code className="flex-1 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800">
+              <span className="mr-2 rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-700">
+                GET
+              </span>
+              {url}
+            </code>
+            <Button variant="ghost" size="sm" onClick={copiar} className="shrink-0">
+              {copiado ? "¡Copiado!" : "Copiar"}
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm text-slate-400">{vacio}</p>
+        )}
+      </dd>
+    </div>
   )
 }
 

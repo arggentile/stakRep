@@ -39,6 +39,12 @@ def test_detalle_puma_ok(
     assert req.url.params["id_expediente"] == exp["id_expediente_puma"]
     assert req.url.params["id_persona"] == persona
     assert req.url.params["expand"] == "intervinientes"
+    url_puma = r.headers["x-puma-url"]
+    assert url_puma.startswith(
+        "https://puma.ejemplo.gob.ar/test-expjud-choique-detalle-expediente/"
+    )
+    assert f"id_expediente={exp['id_expediente_puma']}" in url_puma
+    assert "apikey=***" in url_puma
 
 
 def test_detalle_puma_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:
@@ -76,6 +82,29 @@ def test_detalle_puma_errores(
     puma_handler[0] = lambda req: httpx.Response(codigo_puma)
     r = client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers)
     assert r.status_code == codigo_esperado
+    # La URL consultada también viaja en los errores, para poder diagnosticar.
+    assert "apikey=***" in r.headers["x-puma-url"]
+
+
+def test_detalle_puma_sin_persona_no_manda_url(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    exp = _crear(client, auth_headers)
+    r = client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers)
+    assert r.status_code == 400
+    assert "x-puma-url" not in r.headers
+
+
+def test_x_puma_url_expuesto_por_cors(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    asociar_persona(client, auth_headers)
+    exp = _crear(client, auth_headers)
+    r = client.get(
+        f"/expedientes/{exp['id']}/puma/detalle",
+        headers={**auth_headers, "Origin": "http://localhost:3000"},
+    )
+    assert "x-puma-url" in r.headers["access-control-expose-headers"].lower()
 
 
 def test_movimientos_puma_ok(
@@ -98,6 +127,9 @@ def test_movimientos_puma_ok(
     assert req.url.params["id_expediente"] == exp["id_expediente_puma"]
     assert req.url.params["id_persona"] == persona
     assert "expand" not in req.url.params
+    assert r.headers["x-puma-url"].startswith(
+        "https://puma.ejemplo.gob.ar/test-expjud-choique-expediente/"
+    )
 
 
 def test_movimientos_puma_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:

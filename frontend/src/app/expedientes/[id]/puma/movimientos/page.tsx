@@ -2,11 +2,23 @@
 
 import { use, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { expedientesApi } from "@/lib/expedientes"
+import {
+  expedientesApi,
+  rutaMovimientosPuma,
+  urlApi,
+  type ConsultaPuma,
+} from "@/lib/expedientes"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { Input } from "@/components/ui/input"
 import { DatosView } from "@/components/datos-view"
-import { PumaCargando, PumaError, PumaHeader, PumaResultado } from "@/components/puma-respuesta"
+import {
+  PumaCargando,
+  PumaError,
+  PumaHeader,
+  PumaResultado,
+  PumaUrls,
+  urlPumaDeError,
+} from "@/components/puma-respuesta"
 
 export default function ExpedienteMovimientosPumaPage({
   params,
@@ -17,7 +29,7 @@ export default function ExpedienteMovimientosPumaPage({
   const expedienteId = Number(id)
   const token = useRequireAuth()
 
-  const movimientos = useQuery<unknown>({
+  const movimientos = useQuery<ConsultaPuma>({
     queryKey: ["expediente", expedienteId, "puma-movimientos"],
     queryFn: () => expedientesApi.movimientosPuma(expedienteId),
     enabled: !!token,
@@ -35,12 +47,18 @@ export default function ExpedienteMovimientosPumaPage({
         onActualizar={() => movimientos.refetch()}
       />
 
+      <PumaUrls
+        urlApi={urlApi(rutaMovimientosPuma(expedienteId))}
+        urlPuma={movimientos.data?.urlPuma ?? urlPumaDeError(movimientos.error)}
+        consultando={movimientos.isFetching}
+      />
+
       {movimientos.isLoading || !token ? (
         <PumaCargando />
       ) : movimientos.isError ? (
         <PumaError error={movimientos.error} />
       ) : (
-        <PumaResultado respuesta={movimientos.data}>
+        <PumaResultado respuesta={movimientos.data?.datos}>
           {(datos) => <ListaMovimientos datos={datos} />}
         </PumaResultado>
       )}

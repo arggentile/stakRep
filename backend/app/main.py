@@ -50,8 +50,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    # Para que el front pueda leer el nombre del archivo en las descargas
-    expose_headers=["Content-Disposition"],
+    # Content-Disposition: nombre del archivo en las descargas.
+    # X-Puma-Url: URL consultada a PUMA (apikey enmascarada), se muestra en el front.
+    expose_headers=["Content-Disposition", "X-Puma-Url"],
 )
 
 app.include_router(auth.router)
