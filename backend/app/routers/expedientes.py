@@ -6,7 +6,7 @@ Sin ownership: cualquier usuario logueado puede crear, editar y borrar.
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -49,7 +49,9 @@ def _commit_o_409(session: Session) -> None:
 def listar_expedientes(
     session: Session = Depends(get_session),
     _user: User = Depends(get_current_user),
-    id_expediente_puma: UUID | None = None,
+    # Repetible (?id_expediente_puma=a&id_expediente_puma=b): así una página de PUMA sabe en
+    # una sola consulta cuáles de sus expedientes ya tienen expediente local.
+    id_expediente_puma: list[UUID] | None = Query(None),
     limit: int = 50,
     offset: int = 0,
 ) -> list[Expediente]:
@@ -59,8 +61,8 @@ def listar_expedientes(
         .limit(limit)
         .offset(offset)
     )
-    if id_expediente_puma is not None:
-        stmt = stmt.where(Expediente.id_expediente_puma == id_expediente_puma)
+    if id_expediente_puma:
+        stmt = stmt.where(Expediente.id_expediente_puma.in_(id_expediente_puma))  # type: ignore[attr-defined]
     return list(session.exec(stmt).all())
 
 

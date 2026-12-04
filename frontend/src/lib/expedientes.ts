@@ -21,6 +21,12 @@ export const expedientesApi = {
     if (params.puma) q.set("id_expediente_puma", params.puma)
     return apiGet<Expediente[]>(`/expedientes?${q}`)
   },
+  /** Expedientes locales vinculados a alguno de estos IDs de PUMA (una sola consulta). */
+  vinculados: (idsPuma: string[]) => {
+    const q = new URLSearchParams({ limit: String(idsPuma.length), offset: "0" })
+    for (const id of idsPuma) q.append("id_expediente_puma", id)
+    return apiGet<Expediente[]>(`/expedientes?${q}`)
+  },
   obtener: (id: number) => apiGet<Expediente>(`/expedientes/${id}`),
   crear: (data: ExpedienteInput) => apiPost<Expediente>("/expedientes", data),
   actualizar: (id: number, data: ExpedienteInput) =>

@@ -26,6 +26,27 @@ def test_listar_expedientes(client: TestClient, auth_headers: dict[str, str]) ->
     assert [e["id"] for e in r.json()] == [creado["id"]]
 
 
+def test_listar_expedientes_varios_id_puma(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    """Filtro repetible: devuelve solo los expedientes con alguno de esos IDs de PUMA."""
+    a = _crear(client, auth_headers)
+    b = _crear(client, auth_headers)
+    _crear(client, auth_headers)  # no pedido
+    sin_local = str(uuid.uuid4())
+    r = client.get(
+        "/expedientes",
+        params=[
+            ("id_expediente_puma", a["id_expediente_puma"]),
+            ("id_expediente_puma", b["id_expediente_puma"]),
+            ("id_expediente_puma", sin_local),
+        ],
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    assert {e["id"] for e in r.json()} == {a["id"], b["id"]}
+
+
 def test_listar_expedientes_sin_auth(client: TestClient) -> None:
     assert client.get("/expedientes").status_code == 401
 

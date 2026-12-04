@@ -7,7 +7,9 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatDate(iso: string): string {
   try {
-    const d = new Date(iso)
+    // "2026-11-28" (sin hora) es un día del calendario, no un instante: `new Date` lo tomaría
+    // como medianoche UTC y en Argentina (UTC−3) se vería como el día anterior.
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso)
     return d.toLocaleDateString("es-AR", {
       day: "2-digit",
       month: "short",

@@ -7,8 +7,9 @@ import { pumaApi, rutaMisExpedientes, urlApi, type ConsultaPuma } from "@/lib/pu
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Paginacion, VeloCargando } from "@/components/data-table"
-import { DatosView, extraerLista } from "@/components/datos-view"
+import { Paginacion } from "@/components/data-table"
+import { extraerPaginaPuma, MisExpedientesTabla } from "@/components/puma/mis-expedientes-tabla"
+import { DatosView } from "@/components/datos-view"
 import {
   PumaCargando,
   PumaError,
@@ -129,8 +130,8 @@ export default function MisExpedientesPumaPage() {
 }
 
 /**
- * PUMA pagina del lado del servidor y no sabemos el total: "Siguiente" se habilita mientras
- * la página actual traiga resultados.
+ * PUMA pagina del lado del servidor. Con `paginado` en la respuesta se sabe el total; si no
+ * viene, "Siguiente" se habilita mientras la página actual traiga resultados.
  */
 function ListaMisExpedientes({
   datos,
@@ -145,13 +146,14 @@ function ListaMisExpedientes({
   setPage: (p: number) => void
   cargando: boolean
 }) {
-  const lista = extraerLista(datos)
-  if (!lista) return <DatosView valor={datos} />
+  const pagina = extraerPaginaPuma(datos)
+  if (!pagina) return <DatosView valor={datos} />
+  const { items, paginado } = pagina
 
-  if (lista.length === 0)
+  if (items.length === 0)
     return (
       <div className="space-y-4">
-        <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-600">
+        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           {page > 1
             ? "No hay más expedientes."
             : caratula
@@ -164,19 +166,23 @@ function ListaMisExpedientes({
       </div>
     )
 
+  const hayMas = paginado ? paginado.currentPage < paginado.pageCount : true
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">
-        {lista.length} expedientes en la página {page}
+      <p className="text-sm text-muted-foreground">
+        {paginado
+          ? `${paginado.totalCount} expedientes en total · página ${paginado.currentPage} de ${paginado.pageCount}`
+          : `${items.length} expedientes en la página ${page}`}
         {caratula && <> · carátula “{caratula}”</>}
       </p>
-      <div className="relative">
-        <div className={cargando ? "pointer-events-none opacity-40 transition-opacity" : "transition-opacity"}>
-          <DatosView valor={lista} />
-        </div>
-        {cargando && <VeloCargando texto="Consultando PUMA…" />}
-      </div>
-      <PaginacionPuma page={page} setPage={setPage} hayMas cargando={cargando} />
+      <MisExpedientesTabla items={items} actualizando={cargando} />
+      <PaginacionPuma
+        page={page}
+        setPage={setPage}
+        hayMas={hayMas}
+        total={paginado?.pageCount}
+        cargando={cargando}
+      />
     </div>
   )
 }
@@ -185,16 +191,19 @@ function PaginacionPuma({
   page,
   setPage,
   hayMas,
+  total,
   cargando,
 }: {
   page: number
   setPage: (p: number) => void
   hayMas: boolean
+  total?: number
   cargando: boolean
 }) {
   return (
     <Paginacion
       pagina={page}
+      total={total}
       hayAnterior={page > 1}
       hayMas={hayMas}
       cargando={cargando}
