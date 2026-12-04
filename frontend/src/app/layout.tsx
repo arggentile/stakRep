@@ -1,20 +1,23 @@
 import type { Metadata } from "next"
+import { Inter, Source_Serif_4 } from "next/font/google"
 import "./globals.css"
 import { Providers } from "./providers"
-import { Nav } from "@/components/nav"
+import { AppShell } from "@/components/app-shell"
+
+const sans = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
+const serif = Source_Serif_4({ subsets: ["latin"], variable: "--font-serif", display: "swap" })
 
 export const metadata: Metadata = {
-  title: "Mini Blog",
-  description: "Starter FastAPI + Next.js",
+  title: "Gestión judicial",
+  description: "Expedientes, escritos y consultas a PUMA",
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
-      <body>
+    <html lang="es" className={`${sans.variable} ${serif.variable}`}>
+      <body className="font-sans">
         <Providers>
-          <Nav />
-          <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+          <AppShell>{children}</AppShell>
         </Providers>
       </body>
     </html>

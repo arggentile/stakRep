@@ -57,7 +57,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const isAuthor = me?.id === post.author.id
 
   return (
-    <article className="mx-auto max-w-3xl space-y-8">
+    <article className="space-y-8">
       <header>
         <Link href="/" className="text-sm text-brand-600 hover:underline">
           ← Volver

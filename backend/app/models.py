@@ -2,7 +2,9 @@
 
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
+from sqlalchemy import DateTime
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -97,6 +99,15 @@ class Escrito(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow)
     finalizado_at: datetime | None = Field(default=None)
 
+    # passive_deletes="all": el ORM no toca el movimiento al borrar el escrito; la FK
+    # (ON DELETE RESTRICT) es la que impide borrar un escrito registrado en un movimiento.
+    # Optional[...] y no "X | None": SQLAlchemy no resuelve una unión dentro del string.
+    movimiento: Optional["MovimientoExpediente"] = Relationship(  # noqa: UP045
+        back_populates="escrito",
+        passive_deletes="all",
+        sa_relationship_kwargs={"uselist": False},
+    )
+
 
 class EscritoEvento(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
@@ -112,3 +123,33 @@ class Expediente(SQLModel, table=True):
     id_expediente_puma: uuid.UUID = Field(unique=True, index=True)
     fecha_creacion: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+    # passive_deletes: el borrado de los movimientos lo hace la FK (ON DELETE CASCADE).
+    movimientos: list["MovimientoExpediente"] = Relationship(
+        back_populates="expediente", passive_deletes=True
+    )
+
+
+class EstadoMovimiento(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    nombre: str = Field(max_length=100, unique=True)
+
+    movimientos: list["MovimientoExpediente"] = Relationship(back_populates="estado")
+
+
+class MovimientoExpediente(SQLModel, table=True):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    id_expediente: int = Field(foreign_key="expediente.id", index=True, ondelete="CASCADE")
+    id_estado: uuid.UUID = Field(foreign_key="estadomovimiento.id", index=True, ondelete="RESTRICT")
+    descripcion: str = Field(max_length=2000)
+    # La elige el usuario (fecha del movimiento), no es el momento de alta del registro.
+    fecha_creacion: datetime = Field(sa_type=DateTime(timezone=True))
+    # UNIQUE: un escrito puede estar en un solo movimiento (relación uno a uno).
+    id_escrito: int | None = Field(
+        default=None, foreign_key="escrito.id", unique=True, index=True, ondelete="RESTRICT"
+    )
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+    expediente: Expediente | None = Relationship(back_populates="movimientos")
+    estado: EstadoMovimiento | None = Relationship(back_populates="movimientos")
+    escrito: Escrito | None = Relationship(back_populates="movimiento")

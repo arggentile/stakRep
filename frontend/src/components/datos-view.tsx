@@ -1,6 +1,9 @@
 "use client"
 
+import { useMemo } from "react"
+import type { ColumnDef } from "@tanstack/react-table"
 import { formatDateTime } from "@/lib/utils"
+import { ColumnaOrdenable, DataTable } from "@/components/data-table"
 
 /**
  * Muestra de forma legible un JSON sin schema conocido (respuestas de PUMA):
@@ -98,36 +101,9 @@ function Lista({ items, nivel }: { items: unknown[]; nivel: number }) {
       </ul>
     )
 
-  // Lista de objetos planos -> tabla con la unión de las claves.
-  if (items.every((v) => esObjeto(v) && Object.values(v).every(esPrimitivo))) {
-    const columnas = [...new Set(items.flatMap((v) => Object.keys(v as Obj)))]
-    return (
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-600">
-            <tr>
-              {columnas.map((c) => (
-                <th key={c} className="whitespace-nowrap px-3 py-2 font-medium">
-                  {etiqueta(c)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((fila, i) => (
-              <tr key={i} className="border-t border-slate-100">
-                {columnas.map((c) => (
-                  <td key={c} className="px-3 py-2 align-top text-slate-800">
-                    <Primitivo valor={(fila as Obj)[c]} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  }
+  // Lista de objetos planos -> tabla (ordenable y paginada) con la unión de las claves.
+  if (items.every((v) => esObjeto(v) && Object.values(v).every(esPrimitivo)))
+    return <TablaPlana filas={items as Obj[]} />
 
   return (
     <ol className="space-y-3">
@@ -139,6 +115,23 @@ function Lista({ items, nivel }: { items: unknown[]; nivel: number }) {
       ))}
     </ol>
   )
+}
+
+function TablaPlana({ filas }: { filas: Obj[] }) {
+  const columnas = useMemo<ColumnDef<Obj>[]>(
+    () =>
+      [...new Set(filas.flatMap((f) => Object.keys(f)))].map((c) => ({
+        id: c,
+        accessorFn: (f: Obj) => {
+          const v = f[c]
+          return v === null || v === undefined ? "" : typeof v === "boolean" ? String(v) : v
+        },
+        header: ({ column }) => <ColumnaOrdenable column={column} titulo={etiqueta(c)} />,
+        cell: ({ row }) => <Primitivo valor={row.original[c]} />,
+      })),
+    [filas],
+  )
+  return <DataTable columns={columnas} data={filas} porPagina={25} />
 }
 
 /**

@@ -32,7 +32,7 @@ export default function EscritoDetallePage({
   const inicio = eventos && eventos.length > 0 ? new Date(eventos[0].momento).getTime() : 0
 
   return (
-    <article className="mx-auto max-w-3xl space-y-6">
+    <article className="space-y-6">
       <div>
         <Link href="/escritos" className="text-sm text-brand-600 hover:underline">
           ← Mis escritos

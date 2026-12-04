@@ -242,5 +242,9 @@ def borrar(
     esc = _buscar_propio(session, id, user)
     if esc.estado == "finalizado":
         raise HTTPException(409, "No se puede borrar un escrito finalizado.")
+    if esc.movimiento is not None:
+        raise HTTPException(
+            409, "No se puede borrar un escrito vinculado a un movimiento del expediente."
+        )
     session.delete(esc)
     session.commit()

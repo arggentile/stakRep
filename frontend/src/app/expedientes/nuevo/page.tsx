@@ -13,7 +13,7 @@ export default function NuevoExpedientePage() {
   const qc = useQueryClient()
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <Link href="/expedientes" className="text-sm text-brand-600 hover:underline">
         ← Volver
       </Link>

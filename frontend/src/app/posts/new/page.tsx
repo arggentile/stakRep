@@ -60,7 +60,7 @@ export default function NewPostPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <h1 className="text-2xl font-bold">Nuevo post</h1>
       <p className="mt-1 text-sm text-slate-500">
         Vas a poder subir archivos adjuntos una vez creado.

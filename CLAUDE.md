@@ -80,7 +80,24 @@ Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V
   muestra la UI en `/escritos/[id]`).
 - Fechas siempre TZ-aware (`utcnow()` de `models.py`). Columnas `DateTime(timezone=True)`.
 - Ruff: line-length 100, reglas `E,F,I,N,W,B,UP`. Imports ordenados por ruff.
-- Front: alias `@/` → `src/`. Componentes UI propios en `components/ui` (no hay shadcn instalado).
+- Front: alias `@/` → `src/`. UI con **shadcn/ui** (estilo new-york, Tailwind v3, íconos lucide):
+  componentes en `components/ui`. Agregar nuevos con
+  `docker compose exec frontend pnpm dlx shadcn@2.3.0 add <comp>` (2.3.0 = última con Tailwind v3;
+  si falla con `ERR_PNPM_UNEXPECTED_STORE`, anteponer `npm_config_store_dir=/root/.local/share/pnpm/store/v3`).
+  `button` acepta además los alias viejos (`primary`, `danger`, `md`) y `ui/input` re-exporta
+  `Textarea`, `Select`, `Label`, `FieldError`.
+- Colores: usar los tokens del tema (`bg-primary`, `text-muted-foreground`, `border`…) definidos en
+  `globals.css`; `brand-*` queda como azul institucional para las páginas viejas.
+- Layout: `components/app-shell.tsx` (sidebar + breadcrumbs). Las secciones del menú están en
+  `app-sidebar.tsx` y los nombres de las migas en `app-breadcrumbs.tsx` (agregar ahí las rutas
+  nuevas). Login/registro y el editor ONLYOFFICE se muestran sin sidebar.
+- Listados: `components/data-table.tsx` (TanStack Table **v8**; la v9 cambió la API). `DataTable`
+  ordena/filtra/pagina en el cliente; para paginación del servidor usar `placeholderData:
+  keepPreviousData` + `actualizando={isPlaceholderData}` y `<Paginacion cargando=...>`.
+- Animación entre pantallas en `app/template.tsx`. No poner `transform` persistente ahí
+  (`fill-mode-both`): rompe los `position: fixed` de adentro (editor, modales).
+- Búsqueda rápida (Ctrl+K) en `components/busqueda-rapida.tsx` (cmdk). Pantallas y acciones están
+  en `PANTALLAS`/`ACCIONES`; al agregar una sección nueva, sumala ahí y en `app-sidebar.tsx`.
   Formularios con react-hook-form + zod. Tras mutaciones, invalidar las queryKeys afectadas
   (`["escrito", id]`, `["escritos"]`, etc.).
 - Descargas que requieren auth: `fetch` + blob (ver `escritosApi.descargar`), no `<a href>`.
