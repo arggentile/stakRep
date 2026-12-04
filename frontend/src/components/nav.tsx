@@ -34,6 +34,9 @@ export function Nav() {
           <Link href="/escritos" className="text-sm text-slate-600 hover:text-slate-900">
             Escritos
           </Link>
+          <Link href="/expedientes" className="text-sm text-slate-600 hover:text-slate-900">
+            Expedientes
+          </Link>
           {token ? (
             <>
               <Link href="/posts/new">

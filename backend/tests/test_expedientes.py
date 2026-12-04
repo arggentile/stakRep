@@ -108,3 +108,72 @@ def test_borrar_expediente_propio_ok(client: TestClient, auth_headers: dict[str,
 def test_borrar_expediente_sin_auth(client: TestClient, auth_headers: dict[str, str]) -> None:
     creado = _crear(client, auth_headers)
     assert client.delete(f"/expedientes/{creado['id']}").status_code == 401
+
+
+def test_actualizar_expediente_ok(client: TestClient, auth_headers: dict[str, str]) -> None:
+    creado = _crear(client, auth_headers)
+    nuevo = str(uuid.uuid4())
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_expediente_puma": nuevo},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["id_expediente_puma"] == nuevo
+    assert data["fecha_creacion"] == creado["fecha_creacion"]
+    assert data["updated_at"] > creado["updated_at"]
+
+
+def test_actualizar_expediente_mismo_puma_ok(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    creado = _crear(client, auth_headers)
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_expediente_puma": creado["id_expediente_puma"]},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+
+
+def test_actualizar_expediente_puma_duplicado(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    a = _crear(client, auth_headers)
+    b = _crear(client, auth_headers)
+    r = client.patch(
+        f"/expedientes/{b['id']}",
+        json={"id_expediente_puma": a["id_expediente_puma"]},
+        headers=auth_headers,
+    )
+    assert r.status_code == 409
+
+
+def test_actualizar_expediente_validacion_fallida(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    creado = _crear(client, auth_headers)
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_expediente_puma": "no-es-un-uuid"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 422
+
+
+def test_actualizar_expediente_inexistente(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    r = client.patch(
+        "/expedientes/999999999",
+        json={"id_expediente_puma": str(uuid.uuid4())},
+        headers=auth_headers,
+    )
+    assert r.status_code == 404
+
+
+def test_actualizar_expediente_sin_auth(client: TestClient, auth_headers: dict[str, str]) -> None:
+    creado = _crear(client, auth_headers)
+    r = client.patch(f"/expedientes/{creado['id']}", json={"id_expediente_puma": str(uuid.uuid4())})
+    assert r.status_code == 401

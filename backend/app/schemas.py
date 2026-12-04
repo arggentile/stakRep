@@ -116,6 +116,10 @@ class ExpedienteCreate(ExpedienteBase):
     pass
 
 
+class ExpedienteUpdate(BaseModel):
+    id_expediente_puma: UUID4 | None = None
+
+
 class ExpedienteOut(ExpedienteBase):
     id: int
     fecha_creacion: datetime

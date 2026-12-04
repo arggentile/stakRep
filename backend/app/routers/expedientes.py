@@ -1,6 +1,6 @@
-"""Endpoints de expedientes (listado, detalle, crear, borrar).
+"""Endpoints de expedientes (listado, detalle, crear, actualizar, borrar).
 
-Sin ownership: cualquier usuario logueado puede crear y borrar.
+Sin ownership: cualquier usuario logueado puede crear, editar y borrar.
 """
 
 from uuid import UUID
@@ -11,10 +11,12 @@ from sqlmodel import Session, select
 
 from app.auth import get_current_user
 from app.db import get_session
-from app.models import Expediente, User
-from app.schemas import ExpedienteCreate, ExpedienteOut
+from app.models import Expediente, User, utcnow
+from app.schemas import ExpedienteCreate, ExpedienteOut, ExpedienteUpdate
 
 router = APIRouter(prefix="/expedientes", tags=["expedientes"])
+
+PUMA_DUPLICADO = "Ya existe un expediente con ese ID de PUMA"
 
 
 def _buscar(session: Session, expediente_id: int) -> Expediente:
@@ -22,6 +24,22 @@ def _buscar(session: Session, expediente_id: int) -> Expediente:
     if not expediente:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Expediente no encontrado")
     return expediente
+
+
+def _puma_en_uso(session: Session, puma: UUID, excluir_id: int | None = None) -> bool:
+    stmt = select(Expediente).where(Expediente.id_expediente_puma == puma)
+    if excluir_id is not None:
+        stmt = stmt.where(Expediente.id != excluir_id)
+    return session.exec(stmt).first() is not None
+
+
+def _commit_o_409(session: Session) -> None:
+    try:
+        session.commit()
+    except IntegrityError as e:
+        # Carrera entre el chequeo y el commit: el índice UNIQUE es la garantía real.
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, PUMA_DUPLICADO) from e
 
 
 @router.get("", response_model=list[ExpedienteOut])
@@ -49,22 +67,12 @@ def crear_expediente(
     session: Session = Depends(get_session),
     _user: User = Depends(get_current_user),
 ) -> Expediente:
-    existe = session.exec(
-        select(Expediente).where(Expediente.id_expediente_puma == data.id_expediente_puma)
-    ).first()
-    if existe:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe un expediente con ese ID de PUMA")
+    if _puma_en_uso(session, data.id_expediente_puma):
+        raise HTTPException(status.HTTP_409_CONFLICT, PUMA_DUPLICADO)
 
     expediente = Expediente(id_expediente_puma=data.id_expediente_puma)
     session.add(expediente)
-    try:
-        session.commit()
-    except IntegrityError as e:
-        # Carrera entre el chequeo y el insert: el índice UNIQUE es la garantía real.
-        session.rollback()
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Ya existe un expediente con ese ID de PUMA"
-        ) from e
+    _commit_o_409(session)
     session.refresh(expediente)
     return expediente
 
@@ -76,6 +84,29 @@ def obtener_expediente(
     _user: User = Depends(get_current_user),
 ) -> Expediente:
     return _buscar(session, expediente_id)
+
+
+@router.patch("/{expediente_id}", response_model=ExpedienteOut)
+def actualizar_expediente(
+    expediente_id: int,
+    data: ExpedienteUpdate,
+    session: Session = Depends(get_session),
+    _user: User = Depends(get_current_user),
+) -> Expediente:
+    expediente = _buscar(session, expediente_id)
+    cambios = data.model_dump(exclude_unset=True, exclude_none=True)
+
+    nuevo_puma = cambios.get("id_expediente_puma")
+    if nuevo_puma is not None and _puma_en_uso(session, nuevo_puma, excluir_id=expediente_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, PUMA_DUPLICADO)
+
+    for k, v in cambios.items():
+        setattr(expediente, k, v)
+    expediente.updated_at = utcnow()
+    session.add(expediente)
+    _commit_o_409(session)
+    session.refresh(expediente)
+    return expediente
 
 
 @router.delete("/{expediente_id}", status_code=status.HTTP_204_NO_CONTENT)
