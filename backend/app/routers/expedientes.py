@@ -1,4 +1,4 @@
-"""Endpoints de expedientes (listado, detalle, crear, actualizar, borrar, detalle en PUMA).
+"""Endpoints de expedientes (listado, detalle, crear, actualizar, borrar y consultas a PUMA).
 
 Sin ownership: cualquier usuario logueado puede crear, editar y borrar.
 """
@@ -105,6 +105,26 @@ async def detalle_expediente_puma(
     expediente = _buscar(session, expediente_id)
     return await llamar_puma(
         puma.detalle_expediente(
+            str(expediente.id_expediente_puma), persona_puma(user), expand=expand
+        )
+    )
+
+
+@router.get("/{expediente_id}/puma/movimientos")
+async def movimientos_expediente_puma(
+    expediente_id: int,
+    expand: str | None = None,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Consulta los movimientos del expediente en PUMA como la persona del usuario logueado.
+
+    La respuesta de PUMA se devuelve tal cual.
+    """
+    expediente = _buscar(session, expediente_id)
+    return await llamar_puma(
+        puma.movimientos_expediente(
             str(expediente.id_expediente_puma), persona_puma(user), expand=expand
         )
     )

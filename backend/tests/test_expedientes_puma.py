@@ -1,4 +1,4 @@
-"""Tests de GET /expedientes/{id}/puma/detalle."""
+"""Tests de GET /expedientes/{id}/puma/detalle y /puma/movimientos."""
 
 import uuid
 
@@ -76,3 +76,55 @@ def test_detalle_puma_errores(
     puma_handler[0] = lambda req: httpx.Response(codigo_puma)
     r = client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers)
     assert r.status_code == codigo_esperado
+
+
+def test_movimientos_puma_ok(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    persona = asociar_persona(client, auth_headers)
+    exp = _crear(client, auth_headers)
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True, "data": [{"descripcion": "Inicio"}]})
+
+    puma_handler[0] = handler
+    r = client.get(f"/expedientes/{exp['id']}/puma/movimientos", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"] == [{"descripcion": "Inicio"}]
+    req = vistos[0]
+    assert req.url.path.endswith("/expediente/expediente")
+    assert req.url.params["id_expediente"] == exp["id_expediente_puma"]
+    assert req.url.params["id_persona"] == persona
+    assert "expand" not in req.url.params
+
+
+def test_movimientos_puma_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:
+    assert client.get("/expedientes/1/puma/movimientos").status_code == 401
+
+
+def test_movimientos_puma_expediente_inexistente(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    asociar_persona(client, auth_headers)
+    r = client.get("/expedientes/999999999/puma/movimientos", headers=auth_headers)
+    assert r.status_code == 404
+
+
+def test_movimientos_puma_usuario_sin_persona(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    exp = _crear(client, auth_headers)
+    r = client.get(f"/expedientes/{exp['id']}/puma/movimientos", headers=auth_headers)
+    assert r.status_code == 400
+
+
+def test_movimientos_puma_error_servidor(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    asociar_persona(client, auth_headers)
+    exp = _crear(client, auth_headers)
+    puma_handler[0] = lambda req: httpx.Response(503)
+    r = client.get(f"/expedientes/{exp['id']}/puma/movimientos", headers=auth_headers)
+    assert r.status_code == 502

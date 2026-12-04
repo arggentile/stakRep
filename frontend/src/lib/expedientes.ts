@@ -30,4 +30,6 @@ export const expedientesApi = {
     const q = expand.length ? `?${new URLSearchParams({ expand: expand.join(",") })}` : ""
     return apiGet<unknown>(`/expedientes/${id}/puma/detalle${q}`)
   },
+  /** Respuesta de PUMA tal cual (sin schema documentado). */
+  movimientosPuma: (id: number) => apiGet<unknown>(`/expedientes/${id}/puma/movimientos`),
 }
