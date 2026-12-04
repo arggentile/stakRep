@@ -14,6 +14,7 @@ from app.routers import (
     categories,
     comments,
     escritos,
+    expedientes,
     onlyoffice_webhook,
     posts,
 )
@@ -53,6 +54,7 @@ app.include_router(posts.router)
 app.include_router(comments.router)
 app.include_router(attachments.router)
 app.include_router(escritos.router)
+app.include_router(expedientes.router)
 app.include_router(onlyoffice_webhook.router)
 
 

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import UUID4, BaseModel, EmailStr, Field
 
 
 # ---------- Auth ----------
@@ -105,3 +105,23 @@ class PostDetailOut(BaseModel):
 # ---------- Comment ----------
 class CommentCreate(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
+
+
+# ---------- Expediente ----------
+class ExpedienteBase(BaseModel):
+    id_expediente_puma: UUID4
+
+
+class ExpedienteCreate(ExpedienteBase):
+    pass
+
+
+class ExpedienteOut(ExpedienteBase):
+    id: int
+    fecha_creacion: datetime
+    updated_at: datetime
+
+
+class ExpedienteSummary(BaseModel):
+    id: int
+    id_expediente_puma: UUID4

@@ -1,5 +1,6 @@
 """Modelos de base de datos. 5 tablas: User, Category, Post, Comment, Attachment."""
 
+import uuid
 from datetime import datetime, timezone
 
 from sqlmodel import Field, Relationship, SQLModel
@@ -100,3 +101,10 @@ class EscritoEvento(SQLModel, table=True):
     origen: str = Field(max_length=20)  # "onlyoffice" | "orden" | "app"
     status: int | None = Field(default=None)
     detalle: str
+
+
+class Expediente(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    id_expediente_puma: uuid.UUID = Field(unique=True, index=True)
+    fecha_creacion: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
