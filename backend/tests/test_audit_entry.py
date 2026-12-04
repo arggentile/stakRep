@@ -1,34 +1,19 @@
-"""Tests del middleware de auditoría (requieren DB levantada y la migración 007)."""
+"""Tests del middleware de auditoría (requieren DB levantada y la migración 007).
+
+El `client` de los tests con marker `audit` manda el User-Agent de `agente` (ver conftest).
+"""
 
 import uuid
-from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, delete, select
+from sqlmodel import Session, select
 
 from app.audit.middleware import _guardar
 from app.db import engine
-from app.main import app
 from app.models import AuditEntry
 
 pytestmark = pytest.mark.audit
-
-
-@pytest.fixture
-def agente() -> Iterator[str]:
-    """User-Agent único para encontrar las entradas del test; las borra al terminar."""
-    ua = f"pytest-audit-{uuid.uuid4().hex}"
-    yield ua
-    with Session(engine) as session:
-        session.exec(delete(AuditEntry).where(AuditEntry.user_agent == ua))
-        session.commit()
-
-
-@pytest.fixture
-def client(agente: str) -> TestClient:
-    """Todo request del test (incluido el registro de `auth_headers`) lleva el User-Agent único."""
-    return TestClient(app, headers={"user-agent": agente})
 
 
 def _entradas(ua: str) -> list[AuditEntry]:

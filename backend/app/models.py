@@ -4,7 +4,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, Index
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -174,3 +175,43 @@ class AuditEntry(SQLModel, table=True):
     duration_ms: int
     ip: str | None = Field(default=None, max_length=45)
     user_agent: str | None = Field(default=None, max_length=300)
+
+
+class AuditTrail(SQLModel, table=True):
+    """Un alta, modificación o baja de un modelo vía ORM. Lo graba `app.audit.trail`."""
+
+    __table_args__ = (Index("ix_audittrail_model_model_id", "model", "model_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    # Sin FK a auditentry: la entry se graba recién cuando termina el request.
+    request_id: uuid.UUID | None = Field(default=None, index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow, sa_type=DateTime(timezone=True), index=True
+    )
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    action: str = Field(max_length=10)  # create | update | delete
+    model: str = Field(max_length=50)  # nombre de la tabla
+    model_id: str = Field(max_length=64)  # str: hay PKs int y UUID
+    # {campo: [viejo, nuevo]}; en create viejo es null, en delete nuevo es null.
+    changes: dict = Field(sa_type=JSONB)
+
+
+class AuditLog(SQLModel, table=True):
+    """Acción de negocio ("escrito.finalized"). Se graba con `app.audit.audit()`."""
+
+    __table_args__ = (Index("ix_auditlog_model_model_id", "model", "model_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    request_id: uuid.UUID | None = Field(default=None, index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow, sa_type=DateTime(timezone=True), index=True
+    )
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    action: str = Field(max_length=100, index=True)  # "<recurso>.<verbo en pasado>"
+    model: str | None = Field(default=None, max_length=50)
+    model_id: str | None = Field(default=None, max_length=64)
+    data: dict | None = Field(default=None, sa_type=JSONB)

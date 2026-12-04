@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # Auditoría: un AuditEntry por request con alguno de estos métodos.
     AUDIT_REQUESTS: bool = True
     AUDIT_METODOS: list[str] = ["POST", "PUT", "PATCH", "DELETE"]
+    # Trail de cambios de modelos (audittrail) y acciones de negocio (auditlog).
+    AUDIT_CAMBIOS: bool = True
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

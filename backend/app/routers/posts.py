@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
+from app.audit import audit
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import Category, Comment, Post, User, utcnow
@@ -121,6 +122,7 @@ def create_post(
         author_id=user.id,  # type: ignore[arg-type]
     )
     session.add(post)
+    audit(session, "post.created", post, title=post.title, category_id=post.category_id)
     session.commit()
     session.refresh(post)
     return get_post(post.id, session)  # type: ignore[arg-type]
@@ -144,6 +146,7 @@ def update_post(
         setattr(post, k, v)
     post.updated_at = utcnow()
     session.add(post)
+    audit(session, "post.updated", post, campos=sorted(update_data))
     session.commit()
     return get_post(post_id, session)
 
@@ -159,5 +162,6 @@ def delete_post(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Post no encontrado")
     if post.author_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "No sos el autor")
+    audit(session, "post.deleted", post, title=post.title)
     session.delete(post)
     session.commit()

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.audit.middleware import AuditMiddleware
+from app.audit.trail import activar_trail
 from app.config import settings
 from app.onlyoffice.client import close_client, init_client
 from app.puma.client import close_puma_client, init_puma_client
@@ -46,6 +47,8 @@ app = FastAPI(
     version="0.2.0",
     lifespan=lifespan,
 )
+
+activar_trail()
 
 # Se agrega antes que CORS para quedar adentro: los preflight OPTIONS no llegan acá.
 app.add_middleware(AuditMiddleware)

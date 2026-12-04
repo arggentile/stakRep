@@ -6,15 +6,18 @@ from collections.abc import Iterator
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlmodel import Session, delete, select
 
 from app.config import settings
+from app.db import engine
 from app.main import app
+from app.models import AuditEntry, AuditLog, AuditTrail
 from app.puma.client import PumaClient, get_puma_client
 from tests.puma_utils import Handler
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "audit: deja activa la auditoría de requests")
+    config.addinivalue_line("markers", "audit: deja activa la auditoría (requests, trail y log)")
 
 
 @pytest.fixture(autouse=True)
@@ -22,10 +25,28 @@ def _sin_auditoria(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
     """Los tests usan la DB de desarrollo: sin esto cada corrida deja cientos de AuditEntry."""
     if request.node.get_closest_marker("audit") is None:
         monkeypatch.setattr(settings, "AUDIT_REQUESTS", False)
+        monkeypatch.setattr(settings, "AUDIT_CAMBIOS", False)
 
 
 @pytest.fixture
-def client() -> TestClient:
+def agente() -> Iterator[str]:
+    """User-Agent único de un test con auditoría. Al terminar borra las AuditEntry con ese
+    User-Agent y los trails/logs de esos requests."""
+    ua = f"pytest-audit-{uuid.uuid4().hex}"
+    yield ua
+    with Session(engine) as session:
+        requests = select(AuditEntry.request_id).where(AuditEntry.user_agent == ua)
+        for tabla in (AuditTrail, AuditLog):
+            session.exec(delete(tabla).where(tabla.request_id.in_(requests)))
+        session.exec(delete(AuditEntry).where(AuditEntry.user_agent == ua))
+        session.commit()
+
+
+@pytest.fixture
+def client(request: pytest.FixtureRequest) -> TestClient:
+    if request.node.get_closest_marker("audit") is not None:
+        # Clave en minúsculas: TestClient hace setdefault("user-agent", "testclient").
+        return TestClient(app, headers={"user-agent": request.getfixturevalue("agente")})
     return TestClient(app)
 
 
