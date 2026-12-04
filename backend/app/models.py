@@ -19,6 +19,8 @@ class User(SQLModel, table=True):
     email: str = Field(unique=True, index=True, max_length=255)
     name: str = Field(max_length=100)
     password_hash: str
+    # Persona asociada en PUMA; se usa como id_persona en las consultas a su API.
+    id_persona_puma: uuid.UUID | None = Field(default=None, unique=True, index=True)
     created_at: datetime = Field(default_factory=utcnow)
 
     posts: list["Post"] = Relationship(back_populates="author", cascade_delete=True)

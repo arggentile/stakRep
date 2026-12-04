@@ -1,0 +1,139 @@
+"""Tests de /puma/* con el cliente PUMA reemplazado por uno con MockTransport."""
+
+import uuid
+from collections.abc import Callable, Iterator
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.db import engine
+from app.main import app
+from app.models import User
+from app.puma.client import PumaClient, get_puma_client
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+@pytest.fixture
+def puma_handler() -> Iterator[list[Handler]]:
+    """Lista mutable con el handler que va a responder como PUMA en el test."""
+    holder: list[Handler] = [lambda req: httpx.Response(200, json={"ok": True})]
+
+    def override() -> PumaClient:
+        return PumaClient(
+            base_url="https://puma.ejemplo.gob.ar",
+            api_key="k",
+            transport=httpx.MockTransport(lambda req: holder[0](req)),
+        )
+
+    app.dependency_overrides[get_puma_client] = override
+    yield holder
+    app.dependency_overrides.pop(get_puma_client, None)
+
+
+def _asociar_persona(client: TestClient, headers: dict[str, str]) -> str:
+    user_id = client.get("/auth/me", headers=headers).json()["id"]
+    persona = uuid.uuid4()
+    with Session(engine) as s:
+        user = s.get(User, user_id)
+        assert user is not None
+        user.id_persona_puma = persona
+        s.add(user)
+        s.commit()
+    return str(persona)
+
+
+def test_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:
+    assert client.get("/puma/mis-expedientes").status_code == 401
+
+
+def test_usuario_sin_persona_puma(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    r = client.get("/puma/mis-expedientes", headers=auth_headers)
+    assert r.status_code == 400
+    assert "persona de PUMA" in r.json()["detail"]
+
+
+def test_mis_expedientes_usa_persona_del_usuario(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    persona = _asociar_persona(client, auth_headers)
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True, "data": [{"caratula": "X"}]})
+
+    puma_handler[0] = handler
+    r = client.get(
+        "/puma/mis-expedientes", params={"caratula": "X", "page": 1}, headers=auth_headers
+    )
+    assert r.status_code == 200
+    assert r.json()["data"] == [{"caratula": "X"}]
+    assert vistos[0].url.params["id_persona"] == persona
+
+
+def test_detalle_y_movimientos(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    _asociar_persona(client, auth_headers)
+    paths: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        paths.append(req.url.path)
+        return httpx.Response(200, json={"success": True})
+
+    puma_handler[0] = handler
+    assert client.get("/puma/expedientes/E1/detalle", headers=auth_headers).status_code == 200
+    assert client.get("/puma/expedientes/E1/movimientos", headers=auth_headers).status_code == 200
+    assert paths[0].endswith("/detalle-expediente")
+    assert paths[1].endswith("/expediente/expediente")
+
+
+def test_archivo_movimiento(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    _asociar_persona(client, auth_headers)
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True})
+
+    puma_handler[0] = handler
+    r = client.get(
+        "/puma/movimientos/M1/archivos/A1",
+        params={"es_archivo_principal": "true"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200
+    assert vistos[0].url.params["es_archivo_principal"] == "1"
+    assert vistos[0].url.params["id_notificacion"] == ""
+
+
+@pytest.mark.parametrize(
+    ("codigo_puma", "codigo_esperado"),
+    [(403, 403), (404, 404), (401, 502), (500, 502)],
+)
+def test_traduccion_de_errores(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    puma_handler: list[Handler],
+    codigo_puma: int,
+    codigo_esperado: int,
+) -> None:
+    _asociar_persona(client, auth_headers)
+    puma_handler[0] = lambda req: httpx.Response(codigo_puma)
+    r = client.get("/puma/expedientes/E1/detalle", headers=auth_headers)
+    assert r.status_code == codigo_esperado
+
+
+def test_sin_configurar_devuelve_503(client: TestClient, auth_headers: dict[str, str]) -> None:
+    """Sin override: usa el singleton real, que en el entorno de test no tiene PUMA_*."""
+    _asociar_persona(client, auth_headers)
+    with client:  # dispara el lifespan para inicializar el singleton
+        r = client.get("/puma/mis-expedientes", headers=auth_headers)
+    assert r.status_code == 503

@@ -19,6 +19,13 @@ class Settings(BaseSettings):
     APP_ORGANISMO: str = "Organismo de Ejemplo"
     ESCRITOS_DIR: str = "./storage/escritos"
 
+    # PUMA (API externa de expedientes judiciales). Vacías = servicio deshabilitado.
+    PUMA_BASE_URL: str = ""  # debe ser https://
+    PUMA_API_KEY: str = ""
+    PUMA_RUN_MODE: str = "local"  # local | dev -> servicios "test-"; prod -> "prod-"
+    PUMA_TIMEOUT: float = 20.0
+    PUMA_CA_BUNDLE: str = ""  # ruta a un .pem si PUMA usa una CA interna
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

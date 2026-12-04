@@ -57,6 +57,12 @@ services:
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Falta ONLYOFFICE_JWT_SECRET en .env de la raiz}
       APP_ORGANISMO: ${APP_ORGANISMO:-Organismo de Ejemplo}
       ESCRITOS_DIR: /app/storage/escritos
+      # PUMA (API externa). Vacías = servicio deshabilitado (los endpoints /puma devuelven 503).
+      PUMA_BASE_URL: ${PUMA_BASE_URL:-}
+      PUMA_API_KEY: ${PUMA_API_KEY:-}
+      PUMA_RUN_MODE: ${PUMA_RUN_MODE:-local}
+      PUMA_TIMEOUT: ${PUMA_TIMEOUT:-20}
+      PUMA_CA_BUNDLE: ${PUMA_CA_BUNDLE:-}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

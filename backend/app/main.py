@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.onlyoffice.client import close_client, init_client
+from app.puma.client import close_puma_client, init_puma_client
 from app.routers import (
     attachments,
     auth,
@@ -17,6 +18,7 @@ from app.routers import (
     expedientes,
     onlyoffice_webhook,
     posts,
+    puma,
 )
 
 
@@ -24,11 +26,14 @@ from app.routers import (
 async def lifespan(app: FastAPI):
     # Cliente HTTP compartido hacia ONLYOFFICE
     init_client()
+    # Cliente HTTPS compartido hacia la API de PUMA
+    init_puma_client()
     # Carpetas de almacenamiento
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     Path(settings.ESCRITOS_DIR).mkdir(parents=True, exist_ok=True)
     yield
     await close_client()
+    await close_puma_client()
 
 
 app = FastAPI(
@@ -56,6 +61,7 @@ app.include_router(attachments.router)
 app.include_router(escritos.router)
 app.include_router(expedientes.router)
 app.include_router(onlyoffice_webhook.router)
+app.include_router(puma.router)
 
 
 @app.get("/", tags=["root"])
