@@ -153,3 +153,24 @@ class MovimientoExpediente(SQLModel, table=True):
     expediente: Expediente | None = Relationship(back_populates="movimientos")
     estado: EstadoMovimiento | None = Relationship(back_populates="movimientos")
     escrito: Escrito | None = Relationship(back_populates="movimiento")
+
+
+class AuditEntry(SQLModel, table=True):
+    """Un request HTTP que escribe (POST/PUT/PATCH/DELETE). Lo graba `app.audit.middleware`."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    request_id: uuid.UUID = Field(unique=True, index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow, sa_type=DateTime(timezone=True), index=True
+    )
+    # NULL: request anónimo (login, callbacks de ONLYOFFICE) o usuario ya borrado.
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    method: str = Field(max_length=10)
+    path: str = Field(max_length=500)  # sin query string: puede traer firmas HMAC
+    route: str | None = Field(default=None, max_length=200)  # plantilla: /escritos/{escrito_id}
+    status_code: int
+    duration_ms: int
+    ip: str | None = Field(default=None, max_length=45)
+    user_agent: str | None = Field(default=None, max_length=300)

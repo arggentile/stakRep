@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     PUMA_TIMEOUT: float = 20.0
     PUMA_CA_BUNDLE: str = ""  # ruta a un .pem si PUMA usa una CA interna
 
+    # Auditoría: un AuditEntry por request con alguno de estos métodos.
+    AUDIT_REQUESTS: bool = True
+    AUDIT_METODOS: list[str] = ["POST", "PUT", "PATCH", "DELETE"]
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

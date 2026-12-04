@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.audit.middleware import AuditMiddleware
 from app.config import settings
 from app.onlyoffice.client import close_client, init_client
 from app.puma.client import close_puma_client, init_puma_client
@@ -46,6 +47,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Se agrega antes que CORS para quedar adentro: los preflight OPTIONS no llegan acá.
+app.add_middleware(AuditMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,

@@ -7,9 +7,21 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
 from app.puma.client import PumaClient, get_puma_client
 from tests.puma_utils import Handler
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line("markers", "audit: deja activa la auditoría de requests")
+
+
+@pytest.fixture(autouse=True)
+def _sin_auditoria(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los tests usan la DB de desarrollo: sin esto cada corrida deja cientos de AuditEntry."""
+    if request.node.get_closest_marker("audit") is None:
+        monkeypatch.setattr(settings, "AUDIT_REQUESTS", False)
 
 
 @pytest.fixture

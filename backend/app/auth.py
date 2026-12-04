@@ -8,6 +8,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlmodel import Session
 
+from app.audit.contexto import registrar_usuario
 from app.config import settings
 from app.db import get_session
 from app.models import User
@@ -50,6 +51,7 @@ def get_current_user(
     user = session.get(User, user_id)
     if not user:
         raise credentials_error
+    registrar_usuario(user_id)
     return user
 
 
