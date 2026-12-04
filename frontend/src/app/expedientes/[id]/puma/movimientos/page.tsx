@@ -6,7 +6,10 @@ import { expedientesApi, rutaMovimientosPuma } from "@/lib/expedientes"
 import { urlApi, type ConsultaPuma } from "@/lib/puma"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { Input } from "@/components/ui/input"
+import Link from "next/link"
 import { DatosView, extraerLista } from "@/components/datos-view"
+import { encontrarArchivos } from "@/lib/archivo-puma"
+import { pantallaArchivo } from "@/lib/puma"
 import {
   PumaCargando,
   PumaError,
@@ -55,7 +58,12 @@ export default function ExpedienteMovimientosPumaPage({
         <PumaError error={movimientos.error} />
       ) : (
         <PumaResultado respuesta={movimientos.data?.datos}>
-          {(datos) => <ListaMovimientos datos={datos} />}
+          {(datos) => (
+            <div className="space-y-6">
+              <ArchivosDeMovimientos datos={datos} expedienteId={expedienteId} />
+              <ListaMovimientos datos={datos} />
+            </div>
+          )}
         </PumaResultado>
       )}
     </div>
@@ -108,5 +116,40 @@ function ListaMovimientos({ datos }: { datos: unknown }) {
         <p className="text-sm text-slate-500">Ningún movimiento coincide con el filtro.</p>
       )}
     </div>
+  )
+}
+
+/** Links a los archivos que aparecen en los movimientos (objetos con `id_archivo`). */
+function ArchivosDeMovimientos({ datos, expedienteId }: { datos: unknown; expedienteId: number }) {
+  const archivos = useMemo(() => encontrarArchivos(datos), [datos])
+  if (archivos.length === 0) return null
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="text-sm font-semibold text-slate-700">
+        Archivos <span className="font-normal text-slate-400">({archivos.length})</span>
+      </h2>
+      <ul className="mt-3 divide-y divide-slate-100">
+        {archivos.map((a) => (
+          <li
+            key={`${a.idMovimiento}/${a.idArchivo}`}
+            className="flex items-center justify-between gap-3 py-2"
+          >
+            <div className="min-w-0">
+              <p className="truncate text-sm text-slate-900">{a.etiqueta}</p>
+              <p className="text-xs text-slate-500">
+                Movimiento {a.idMovimiento} · archivo {a.idArchivo}
+                {a.principal && " · principal"}
+              </p>
+            </div>
+            <Link
+              href={pantallaArchivo(a, expedienteId)}
+              className="shrink-0 text-sm font-medium text-brand-600 hover:text-brand-700"
+            >
+              Ver archivo →
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

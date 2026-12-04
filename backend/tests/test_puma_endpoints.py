@@ -76,6 +76,11 @@ def test_archivo_movimiento(
     assert r.status_code == 200
     assert vistos[0].url.params["es_archivo_principal"] == "1"
     assert vistos[0].url.params["id_notificacion"] == ""
+    assert vistos[0].url.params["id_expediente_movimiento"] == "M1"
+    assert vistos[0].url.params["id_archivo"] == "A1"
+    url_puma = r.headers["x-puma-url"]
+    assert "/test-expjud-choique-movimiento-archivo/" in url_puma
+    assert "apikey=***" in url_puma
 
 
 @pytest.mark.parametrize(

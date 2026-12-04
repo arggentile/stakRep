@@ -36,6 +36,34 @@ export function rutaMisExpedientes(f: FiltrosMisExpedientes): string {
   return `/puma/mis-expedientes${qs ? `?${qs}` : ""}`
 }
 
+export interface ParamsArchivoMovimiento {
+  idMovimiento: string
+  idArchivo: string
+  principal: boolean
+  idNotificacion?: string | null
+}
+
+export function rutaArchivoMovimiento(p: ParamsArchivoMovimiento): string {
+  const q = new URLSearchParams({ es_archivo_principal: String(p.principal) })
+  if (p.idNotificacion) q.set("id_notificacion", p.idNotificacion)
+  const mov = encodeURIComponent(p.idMovimiento)
+  const arch = encodeURIComponent(p.idArchivo)
+  return `/puma/movimientos/${mov}/archivos/${arch}?${q}`
+}
+
+/** URL de la pantalla del front que muestra un archivo (no la del backend). */
+export function pantallaArchivo(p: ParamsArchivoMovimiento, expedienteId?: number): string {
+  const q = new URLSearchParams()
+  if (p.principal) q.set("principal", "1")
+  if (p.idNotificacion) q.set("notificacion", p.idNotificacion)
+  if (expedienteId) q.set("expediente", String(expedienteId))
+  const mov = encodeURIComponent(p.idMovimiento)
+  const arch = encodeURIComponent(p.idArchivo)
+  const qs = q.toString()
+  return `/puma/movimientos/${mov}/archivos/${arch}${qs ? `?${qs}` : ""}`
+}
+
 export const pumaApi = {
   misExpedientes: (f: FiltrosMisExpedientes) => consultarPuma(rutaMisExpedientes(f)),
+  archivoMovimiento: (p: ParamsArchivoMovimiento) => consultarPuma(rutaArchivoMovimiento(p)),
 }
