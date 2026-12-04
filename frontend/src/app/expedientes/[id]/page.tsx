@@ -59,6 +59,9 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
+            <Link href={`/expedientes/${exp.id}/puma`}>
+              <Button size="sm">Ver en PUMA</Button>
+            </Link>
             <Link href={`/expedientes/${exp.id}/editar`}>
               <Button variant="secondary" size="sm">
                 Editar

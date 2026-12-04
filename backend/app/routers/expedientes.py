@@ -1,8 +1,9 @@
-"""Endpoints de expedientes (listado, detalle, crear, actualizar, borrar).
+"""Endpoints de expedientes (listado, detalle, crear, actualizar, borrar, detalle en PUMA).
 
 Sin ownership: cualquier usuario logueado puede crear, editar y borrar.
 """
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,6 +13,8 @@ from sqlmodel import Session, select
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import Expediente, User, utcnow
+from app.puma.client import PumaClient, get_puma_client
+from app.puma.http import llamar_puma, persona_puma
 from app.schemas import ExpedienteCreate, ExpedienteOut, ExpedienteUpdate
 
 router = APIRouter(prefix="/expedientes", tags=["expedientes"])
@@ -84,6 +87,27 @@ def obtener_expediente(
     _user: User = Depends(get_current_user),
 ) -> Expediente:
     return _buscar(session, expediente_id)
+
+
+@router.get("/{expediente_id}/puma/detalle")
+async def detalle_expediente_puma(
+    expediente_id: int,
+    expand: str | None = None,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Consulta el detalle del expediente en PUMA como la persona del usuario logueado.
+
+    `expand` admite p. ej. "intervinientes,computo_pena". La respuesta de PUMA se
+    devuelve tal cual.
+    """
+    expediente = _buscar(session, expediente_id)
+    return await llamar_puma(
+        puma.detalle_expediente(
+            str(expediente.id_expediente_puma), persona_puma(user), expand=expand
+        )
+    )
 
 
 @router.patch("/{expediente_id}", response_model=ExpedienteOut)

@@ -25,4 +25,9 @@ export const expedientesApi = {
   actualizar: (id: number, data: ExpedienteInput) =>
     apiPatch<Expediente>(`/expedientes/${id}`, data),
   borrar: (id: number) => apiDelete(`/expedientes/${id}`),
+  /** Respuesta de PUMA tal cual (sin schema documentado). */
+  detallePuma: (id: number, expand: string[]) => {
+    const q = expand.length ? `?${new URLSearchParams({ expand: expand.join(",") })}` : ""
+    return apiGet<unknown>(`/expedientes/${id}/puma/detalle${q}`)
+  },
 }

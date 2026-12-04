@@ -1,48 +1,12 @@
 """Tests de /puma/* con el cliente PUMA reemplazado por uno con MockTransport."""
 
-import uuid
-from collections.abc import Callable, Iterator
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
 
-from app.db import engine
 from app.main import app
-from app.models import User
 from app.puma.client import PumaClient, get_puma_client
-
-Handler = Callable[[httpx.Request], httpx.Response]
-
-
-@pytest.fixture
-def puma_handler() -> Iterator[list[Handler]]:
-    """Lista mutable con el handler que va a responder como PUMA en el test."""
-    holder: list[Handler] = [lambda req: httpx.Response(200, json={"ok": True})]
-
-    def override() -> PumaClient:
-        return PumaClient(
-            base_url="https://puma.ejemplo.gob.ar",
-            api_key="k",
-            transport=httpx.MockTransport(lambda req: holder[0](req)),
-        )
-
-    app.dependency_overrides[get_puma_client] = override
-    yield holder
-    app.dependency_overrides.pop(get_puma_client, None)
-
-
-def _asociar_persona(client: TestClient, headers: dict[str, str]) -> str:
-    user_id = client.get("/auth/me", headers=headers).json()["id"]
-    persona = uuid.uuid4()
-    with Session(engine) as s:
-        user = s.get(User, user_id)
-        assert user is not None
-        user.id_persona_puma = persona
-        s.add(user)
-        s.commit()
-    return str(persona)
+from tests.puma_utils import Handler, asociar_persona
 
 
 def test_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:
@@ -60,7 +24,7 @@ def test_usuario_sin_persona_puma(
 def test_mis_expedientes_usa_persona_del_usuario(
     client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
 ) -> None:
-    persona = _asociar_persona(client, auth_headers)
+    persona = asociar_persona(client, auth_headers)
     vistos: list[httpx.Request] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -79,7 +43,7 @@ def test_mis_expedientes_usa_persona_del_usuario(
 def test_detalle_y_movimientos(
     client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
 ) -> None:
-    _asociar_persona(client, auth_headers)
+    asociar_persona(client, auth_headers)
     paths: list[str] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -96,7 +60,7 @@ def test_detalle_y_movimientos(
 def test_archivo_movimiento(
     client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
 ) -> None:
-    _asociar_persona(client, auth_headers)
+    asociar_persona(client, auth_headers)
     vistos: list[httpx.Request] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -125,7 +89,7 @@ def test_traduccion_de_errores(
     codigo_puma: int,
     codigo_esperado: int,
 ) -> None:
-    _asociar_persona(client, auth_headers)
+    asociar_persona(client, auth_headers)
     puma_handler[0] = lambda req: httpx.Response(codigo_puma)
     r = client.get("/puma/expedientes/E1/detalle", headers=auth_headers)
     assert r.status_code == codigo_esperado
@@ -133,7 +97,7 @@ def test_traduccion_de_errores(
 
 def test_sin_configurar_devuelve_503(client: TestClient, auth_headers: dict[str, str]) -> None:
     """Cliente sin PUMA_BASE_URL/PUMA_API_KEY: no depende de lo que haya en el .env."""
-    _asociar_persona(client, auth_headers)
+    asociar_persona(client, auth_headers)
     app.dependency_overrides[get_puma_client] = lambda: PumaClient(base_url="", api_key="")
     try:
         r = client.get("/puma/mis-expedientes", headers=auth_headers)
