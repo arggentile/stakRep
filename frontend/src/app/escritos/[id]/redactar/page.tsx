@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { use, useCallback, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { escritosApi, type EscritoDetail } from "@/lib/escritos"
 import { OnlyOfficeEditor } from "@/components/OnlyOfficeEditor"
@@ -13,6 +13,10 @@ export default function RedactarPage({ params }: { params: Promise<{ id: string 
   const escritoId = Number(id)
   const router = useRouter()
   const queryClient = useQueryClient()
+  // Pantalla a la que se vuelve al guardar o finalizar (p. ej. el expediente del movimiento).
+  // Solo rutas internas: "/algo", nunca "//otro-sitio", "/\otro-sitio" ni una URL absoluta.
+  const volverParam = useSearchParams().get("volver")
+  const volver = volverParam && /^\/(?![/\\])/.test(volverParam) ? volverParam : null
 
   const { data: escrito } = useQuery<EscritoDetail>({
     queryKey: ["escrito", escritoId],
@@ -78,8 +82,10 @@ export default function RedactarPage({ params }: { params: Promise<{ id: string 
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["escrito", escritoId] }),
           queryClient.invalidateQueries({ queryKey: ["escritos"] }),
+          // La tabla de movimientos del expediente muestra el estado del escrito
+          queryClient.invalidateQueries({ queryKey: ["movimientos"] }),
         ])
-        router.push(finalizar ? `/escritos/${escritoId}` : "/escritos")
+        router.push(volver ?? (finalizar ? `/escritos/${escritoId}` : "/escritos"))
       } catch (e) {
         setOcupado(false)
         setVelo(null)
@@ -89,15 +95,15 @@ export default function RedactarPage({ params }: { params: Promise<{ id: string 
         })
       }
     },
-    [escritoId, esperarEnvio, esperarFinalizacion, ocupado, queryClient, router],
+    [escritoId, esperarEnvio, esperarFinalizacion, ocupado, queryClient, router, volver],
   )
 
   return (
     <div className="fixed inset-0 flex flex-col bg-slate-50">
       <div className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2">
         <div className="min-w-0 flex gap-2 text-sm">
-          <Link href="/escritos" className="text-brand-600 hover:underline">
-            Mis escritos
+          <Link href={volver ?? "/escritos"} className="text-brand-600 hover:underline">
+            {volver?.startsWith("/expedientes/") ? "Expediente" : "Mis escritos"}
           </Link>
           <span className="text-slate-400">/</span>
           <strong className="truncate">{escrito?.referencia ?? "…"}</strong>

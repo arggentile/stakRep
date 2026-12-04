@@ -68,6 +68,12 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return handle(r) as Promise<T>
 }
 
+/** POST multipart (FormData). El navegador arma el Content-Type con el boundary. */
+export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
+  const r = await fetch(`${API}${path}`, { method: "POST", headers: authHeaders(), body: form })
+  return handle(r) as Promise<T>
+}
+
 export async function apiDelete(path: string): Promise<void> {
   const r = await fetch(`${API}${path}`, {
     method: "DELETE",

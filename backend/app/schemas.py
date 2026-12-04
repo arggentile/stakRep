@@ -173,3 +173,27 @@ class MovimientoExpedienteSummary(BaseModel):
     id: UUID
     id_expediente: int
     fecha_creacion: datetime
+
+
+class EstadoMovimientoCreate(BaseModel):
+    nombre: str = Field(min_length=1, max_length=100)
+
+
+class EstadoMovimientoOut(BaseModel):
+    id: UUID
+    nombre: str
+
+
+class EscritoVinculadoOut(BaseModel):
+    """Resumen del escrito de un movimiento. `asunto` es null si el escrito es de otro usuario."""
+
+    id: int
+    referencia: str
+    estado: str
+    asunto: str | None
+    propio: bool
+
+
+class MovimientoExpedienteDetalleOut(MovimientoExpedienteOut):
+    estado: EstadoMovimientoOut
+    escrito: EscritoVinculadoOut | None

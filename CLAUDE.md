@@ -44,6 +44,27 @@ falla al abrir o nunca guarda. Para tocar escritos, usá el stack completo en Do
 Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la query
 (clave derivada `oolab-url-v1`) + JWT con `ONLYOFFICE_JWT_SECRET` y chequeo de `operation`.
 
+### PUMA
+
+- `mis-expedientes` responde `{success, data: {items: [...], links, paginado}}`; cada ítem trae
+  `id_expediente` (UUID v4), `numero_expediente`, `caratula`, `estado_expediente`, `fuero`, etc.
+  `extraerPaginaPuma` (`components/puma/mis-expedientes-tabla.tsx`) lo interpreta.
+- `GET /expedientes?id_expediente_puma=a&id_expediente_puma=b` (repetible) dice qué expedientes
+  de PUMA ya tienen expediente local.
+
+### Movimientos de expediente
+
+- Lógica en `app/movimientos/service.py` (el router solo traduce `NoEncontradoError`/`ConflictoError`
+  a 404/409). `crear_con_escrito` valida el movimiento **antes** de crear el escrito y, si el
+  vínculo falla, lo descarta con `onlyoffice.service.descartar_escrito`.
+- Un escrito se vincula a un solo movimiento (`id_escrito` UNIQUE) y tiene que ser del usuario.
+  Vincular, desvincular o borrar el movimiento deja un `EscritoEvento` en el escrito.
+- Los estados (`/estados-movimiento`) los crea solo un admin (`make admin email=...`).
+- El editor (`/escritos/{id}/redactar?volver=/ruta`) vuelve a `volver` al guardar o finalizar;
+  solo acepta rutas internas.
+- Los tests usan la DB de desarrollo: todo fixture que cree filas visibles en la UI (estados,
+  p. ej.) tiene que borrarlas al terminar.
+
 ## Comandos
 
 Todo se opera con `make` desde la raíz (`make help` lista todo). Los comandos de backend corren

@@ -8,6 +8,7 @@ import { expedientesApi, type Expediente } from "@/lib/expedientes"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { formatDateTime } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { MovimientosExpediente } from "@/components/movimientos/movimientos-expediente"
 
 export default function ExpedienteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -102,6 +103,8 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
         <Dato titulo="Fecha de creación" valor={formatDateTime(exp.fecha_creacion)} />
         <Dato titulo="Última modificación" valor={formatDateTime(exp.updated_at)} />
       </section>
+
+      <MovimientosExpediente expedienteId={exp.id} />
     </article>
   )
 }

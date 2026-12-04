@@ -362,3 +362,25 @@ def ruta_archivo(escrito: Escrito) -> Path:
 
 def nombre_descarga(escrito: Escrito) -> str:
     return _nombre_descarga(escrito)
+
+
+def registrar_evento(session: Session, escrito: Escrito, detalle: str) -> None:
+    """Deja un evento de origen "app" en el log del escrito (lo usan otros dominios)."""
+    _evento(session, escrito, "app", detalle)
+
+
+def descartar_escrito(session: Session, escrito: Escrito) -> None:
+    """Borra un escrito recién creado y su archivo (para deshacer un alta que falló a medias).
+
+    Solo para borradores: un escrito finalizado es inmutable.
+    """
+    if escrito.estado != "borrador":
+        raise ValueError("No se puede descartar un escrito finalizado.")
+    ruta = _ruta_archivo(escrito)
+    ruta.unlink(missing_ok=True)
+    try:
+        ruta.parent.rmdir()
+    except OSError:
+        pass  # quedó otro archivo (p. ej. versiones): se deja la carpeta
+    session.delete(escrito)
+    session.commit()
