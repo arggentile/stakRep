@@ -1,8 +1,10 @@
 """Esquemas Pydantic de request/response (separados de los modelos de DB)."""
 
 from datetime import datetime
+from typing import Self
+from uuid import UUID
 
-from pydantic import UUID4, BaseModel, EmailStr, Field
+from pydantic import UUID4, AwareDatetime, BaseModel, EmailStr, Field, model_validator
 
 
 # ---------- Auth ----------
@@ -129,3 +131,45 @@ class ExpedienteOut(ExpedienteBase):
 class ExpedienteSummary(BaseModel):
     id: int
     id_expediente_puma: UUID4
+
+
+# ---------- MovimientoExpediente ----------
+class MovimientoExpedienteBase(BaseModel):
+    id_expediente: int = Field(gt=0)
+    id_estado: UUID
+    descripcion: str = Field(min_length=1, max_length=2000)
+    # Fecha del movimiento, elegida por el usuario. Exige zona horaria.
+    fecha_creacion: AwareDatetime
+    id_escrito: int | None = Field(default=None, gt=0)
+
+
+class MovimientoExpedienteCreate(MovimientoExpedienteBase):
+    pass
+
+
+class MovimientoExpedienteUpdate(BaseModel):
+    id_expediente: int | None = Field(default=None, gt=0)
+    id_estado: UUID | None = None
+    descripcion: str | None = Field(default=None, min_length=1, max_length=2000)
+    fecha_creacion: AwareDatetime | None = None
+    # null explícito = desvincular el escrito.
+    id_escrito: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _sin_null_en_obligatorios(self) -> Self:
+        """Solo `id_escrito` admite null; en el resto, null no es un valor válido."""
+        for campo in ("id_expediente", "id_estado", "descripcion", "fecha_creacion"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} no puede ser null")
+        return self
+
+
+class MovimientoExpedienteOut(MovimientoExpedienteBase):
+    id: UUID
+    updated_at: datetime
+
+
+class MovimientoExpedienteSummary(BaseModel):
+    id: UUID
+    id_expediente: int
+    fecha_creacion: datetime
