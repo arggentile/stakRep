@@ -17,6 +17,7 @@ from app.routers import (
     auth,
     categories,
     comments,
+    criterios_actuacion,
     escritos,
     estados_movimiento,
     expedientes,
@@ -24,6 +25,7 @@ from app.routers import (
     onlyoffice_webhook,
     posts,
     puma,
+    tematicas,
     usuarios,
 )
 
@@ -75,6 +77,8 @@ app.include_router(movimientos_expediente.router)
 app.include_router(estados_movimiento.router)
 app.include_router(onlyoffice_webhook.router)
 app.include_router(puma.router)
+app.include_router(tematicas.router)
+app.include_router(criterios_actuacion.router)
 app.include_router(usuarios.router)
 app.include_router(auditoria.router)
 

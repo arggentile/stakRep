@@ -28,6 +28,8 @@ const NOMBRES: Record<string, string> = {
   register: "Crear cuenta",
   admin: "Administración",
   audit: "Auditoría",
+  tematicas: "Temáticas",
+  "criterios-actuacion": "Criterios de actuación",
 }
 
 /**
@@ -50,6 +52,8 @@ const RUTAS = [
   "/posts/new",
   "/posts/:id",
   "/admin/audit",
+  "/admin/tematicas",
+  "/admin/criterios-actuacion",
   "/admin/audit/:id",
 ]
 

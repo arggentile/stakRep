@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   FileText,
   FolderOpen,
+  ListChecks,
   Landmark,
   LogIn,
   LogOut,
@@ -13,6 +14,7 @@ import {
   Plus,
   Scale,
   ShieldCheck,
+  Tags,
   type LucideIcon,
 } from "lucide-react"
 import { useUsuarioActual } from "@/lib/use-usuario-actual"
@@ -78,7 +80,16 @@ const secciones: { titulo: string; items: Item[] }[] = [
   },
   {
     titulo: "Administración",
-    items: [{ titulo: "Auditoría", href: "/admin/audit", icono: ShieldCheck, soloAdmin: true }],
+    items: [
+      { titulo: "Temáticas", href: "/admin/tematicas", icono: Tags, soloAdmin: true },
+      {
+        titulo: "Criterios de actuación",
+        href: "/admin/criterios-actuacion",
+        icono: ListChecks,
+        soloAdmin: true,
+      },
+      { titulo: "Auditoría", href: "/admin/audit", icono: ShieldCheck, soloAdmin: true },
+    ],
   },
 ]
 

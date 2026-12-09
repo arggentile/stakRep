@@ -1,10 +1,18 @@
 """Esquemas Pydantic de request/response (separados de los modelos de DB)."""
 
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import UUID4, AwareDatetime, BaseModel, EmailStr, Field, model_validator
+from pydantic import (
+    UUID4,
+    AwareDatetime,
+    BaseModel,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 
 # ---------- Auth ----------
@@ -198,3 +206,53 @@ class EscritoVinculadoOut(BaseModel):
 class MovimientoExpedienteDetalleOut(MovimientoExpedienteOut):
     estado: EstadoMovimientoOut
     escrito: EscritoVinculadoOut | None
+
+
+# ---------- Catálogos (temáticas, criterios de actuación) ----------
+DescripcionCatalogo = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+
+
+class TematicaBase(BaseModel):
+    descripcion: DescripcionCatalogo
+
+
+class TematicaCreate(TematicaBase):
+    pass
+
+
+class TematicaUpdate(BaseModel):
+    descripcion: DescripcionCatalogo | None = None
+
+
+class TematicaOut(TematicaBase):
+    id: int
+
+
+class TematicaSummary(BaseModel):
+    id: int
+    descripcion: str
+
+
+class CriterioActuacionBase(BaseModel):
+    descripcion: DescripcionCatalogo
+
+
+class CriterioActuacionCreate(CriterioActuacionBase):
+    pass
+
+
+class CriterioActuacionUpdate(BaseModel):
+    descripcion: DescripcionCatalogo | None = None
+
+
+class CriterioActuacionOut(CriterioActuacionBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class CriterioActuacionSummary(BaseModel):
+    id: int
+    descripcion: str

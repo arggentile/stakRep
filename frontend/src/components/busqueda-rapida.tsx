@@ -9,11 +9,13 @@ import {
   FolderOpen,
   FolderPlus,
   Landmark,
+  ListChecks,
   Loader2,
   Newspaper,
   Search,
   ShieldCheck,
   SquarePen,
+  Tags,
   type LucideIcon,
 } from "lucide-react"
 import { escritosApi, type Escrito } from "@/lib/escritos"
@@ -46,6 +48,20 @@ const PANTALLAS: Destino[] = [
   { titulo: "Escritos", href: "/escritos", icono: FileText, palabras: ["documentos", "docx"] },
   { titulo: "Mis expedientes en PUMA", href: "/puma/mis-expedientes", icono: Landmark },
   { titulo: "Posts", href: "/", icono: Newspaper, palabras: ["blog", "inicio"] },
+  {
+    titulo: "Temáticas",
+    href: "/admin/tematicas",
+    icono: Tags,
+    palabras: ["admin", "catálogo"],
+    soloAdmin: true,
+  },
+  {
+    titulo: "Criterios de actuación",
+    href: "/admin/criterios-actuacion",
+    icono: ListChecks,
+    palabras: ["admin", "catálogo"],
+    soloAdmin: true,
+  },
   {
     titulo: "Auditoría",
     href: "/admin/audit",

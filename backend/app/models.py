@@ -244,3 +244,17 @@ class AuditCurl(SQLModel, table=True):
     response_body: str | None = Field(default=None, sa_type=Text)
     response_size: int | None = None  # bytes de la respuesta completa
     error: str | None = Field(default=None, max_length=500)
+
+
+class Tematica(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    descripcion: str = Field(max_length=100, unique=True)
+
+
+class CriterioActuacion(SQLModel, table=True):
+    __tablename__ = "criterio_actuacion"
+
+    id: int | None = Field(default=None, primary_key=True)
+    descripcion: str = Field(max_length=100, unique=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
