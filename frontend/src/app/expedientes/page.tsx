@@ -8,6 +8,7 @@ import { Pencil, Plus } from "lucide-react"
 import { expedientesApi, UUID_V4, type Expediente } from "@/lib/expedientes"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { formatDateTime } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { FieldError, Input } from "@/components/ui/input"
 import { ColumnaOrdenable, DataTable, Paginacion } from "@/components/data-table"
@@ -22,16 +23,43 @@ const columnas: ColumnDef<Expediente>[] = [
     cell: ({ row }) => <span className="text-muted-foreground">{row.original.id}</span>,
   },
   {
-    accessorKey: "id_expediente_puma",
-    header: "ID PUMA",
+    accessorKey: "numero_expediente",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Número" />,
     cell: ({ row }) => (
-      <Link
-        href={`/expedientes/${row.original.id}`}
-        className="font-mono text-xs font-medium text-primary hover:underline"
-      >
-        {row.original.id_expediente_puma}
-      </Link>
+      <span className="whitespace-nowrap font-mono text-xs">
+        {row.original.numero_expediente ?? "—"}
+      </span>
     ),
+  },
+  {
+    accessorKey: "caratula",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Carátula" />,
+    cell: ({ row }) => {
+      const { id, caratula, id_expediente_puma, tipo_proceso } = row.original
+      return (
+        <div>
+          <Link href={`/expedientes/${id}`} className="font-medium text-primary hover:underline">
+            {caratula ?? (
+              // Sin carátula todavía: se guarda la primera vez que se abre el expediente.
+              <span className="font-mono text-xs" title="Carátula pendiente: abrí el expediente">
+                {id_expediente_puma}
+              </span>
+            )}
+          </Link>
+          {tipo_proceso && <p className="text-xs text-muted-foreground">{tipo_proceso}</p>}
+        </div>
+      )
+    },
+  },
+  {
+    accessorKey: "estado_expediente",
+    header: ({ column }) => <ColumnaOrdenable column={column} titulo="Estado" />,
+    cell: ({ row }) =>
+      row.original.estado_expediente ? (
+        <Badge variant="neutro">{row.original.estado_expediente}</Badge>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
   },
   {
     accessorKey: "fecha_creacion",

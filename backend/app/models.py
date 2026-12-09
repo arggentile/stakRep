@@ -122,8 +122,22 @@ class EscritoEvento(SQLModel, table=True):
 class Expediente(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     id_expediente_puma: uuid.UUID = Field(unique=True, index=True)
+    # Copias de datos de PUMA (ver CAMPOS_PUMA en routers/expedientes.py): se guardan al crear
+    # desde "Mis expedientes en PUMA" y se actualizan cada vez que se consulta el detalle.
+    caratula: str | None = Field(default=None, sa_type=Text)
+    numero_expediente: str | None = Field(default=None, sa_type=Text)
+    estado_expediente: str | None = Field(default=None, sa_type=Text)  # estado de trámite
+    tipo_proceso: str | None = Field(default=None, sa_type=Text)
+    # Usuario del sistema asignado al expediente.
+    id_persona_asignada: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    # Secretaría de PUMA (la tabla vive en PUMA: sin FK local).
+    id_secretaria: uuid.UUID | None = Field(default=None, index=True)
     fecha_creacion: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+    persona_asignada: Optional["User"] = Relationship()
 
     # passive_deletes: el borrado de los movimientos lo hace la FK (ON DELETE CASCADE).
     movimientos: list["MovimientoExpediente"] = Relationship(

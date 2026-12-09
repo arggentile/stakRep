@@ -1,4 +1,4 @@
-"""Administración de usuarios (solo admins)."""
+"""Usuarios: listado para elegir (cualquier usuario logueado) y administración (solo admins)."""
 
 from uuid import UUID
 
@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.auth import get_current_admin
+from app.auth import get_current_admin, get_current_user
 from app.db import get_session
 from app.models import User
 
@@ -27,6 +27,23 @@ class UsuarioPumaOut(BaseModel):
     email: str
     name: str
     id_persona_puma: UUID | None
+
+
+class UsuarioOpcion(BaseModel):
+    id: int
+    name: str
+
+
+@router.get("", response_model=list[UsuarioOpcion])
+def listar_usuarios(
+    session: Session = Depends(get_session),
+    _user: User = Depends(get_current_user),
+) -> list[User]:
+    """Usuarios para elegir en un selector (p. ej. la persona asignada de un expediente).
+
+    Solo expone id y nombre: no el email ni datos de PUMA.
+    """
+    return list(session.exec(select(User).order_by(User.name, User.id)).all())
 
 
 @router.put("/{user_id}/persona-puma", response_model=UsuarioPumaOut)

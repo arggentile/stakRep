@@ -34,7 +34,10 @@ export default function EditarExpedientePage({ params }: { params: Promise<{ id:
 
       <div className="mt-6">
         <ExpedienteForm
-          defaultValues={{ id_expediente_puma: exp.id_expediente_puma }}
+          defaultValues={{
+            id_expediente_puma: exp.id_expediente_puma,
+            id_persona_asignada: exp.id_persona_asignada ? String(exp.id_persona_asignada) : "",
+          }}
           submitLabel="Guardar cambios"
           submittingLabel="Guardando…"
           onCancel={() => router.back()}

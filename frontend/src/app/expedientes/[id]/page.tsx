@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, use, useState } from "react"
+import { Suspense, use, useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -11,6 +11,8 @@ import { formatDateTime } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { toast } from "sonner"
+import { SelectUsuario, usuarioDeSelect } from "@/components/expedientes/select-usuario"
 import { MovimientosExpediente } from "@/components/movimientos/movimientos-expediente"
 import { claveDetallePuma, PumaDetalle } from "@/components/expedientes/puma-detalle"
 import { PumaMovimientos } from "@/components/expedientes/puma-movimientos"
@@ -63,7 +65,33 @@ function ExpedienteDetalle({ expedienteId }: { expedienteId: number }) {
     retry: false,
     staleTime: 60_000,
   })
-  const puma = resumenPuma(detallePuma.data?.datos)
+  const enVivo = resumenPuma(detallePuma.data?.datos)
+  // Lo que trajo PUMA recién; si no hay (cargando o error), lo último guardado.
+  const puma = {
+    caratula: enVivo.caratula ?? exp?.caratula ?? null,
+    numero: enVivo.numero ?? exp?.numero_expediente ?? null,
+    estado: enVivo.estado ?? exp?.estado_expediente ?? null,
+    tipoProceso: enVivo.tipoProceso ?? exp?.tipo_proceso ?? null,
+    fuero: enVivo.fuero,
+  }
+
+  // Al consultar el detalle, el backend guarda estos datos: si cambiaron, el listado queda viejo.
+  const desactualizado =
+    !!exp &&
+    (
+      [
+        [enVivo.caratula, exp.caratula],
+        [enVivo.numero, exp.numero_expediente],
+        [enVivo.estado, exp.estado_expediente],
+        [enVivo.tipoProceso, exp.tipo_proceso],
+      ] as const
+    ).some(([vivo, guardado]) => vivo !== null && vivo.trim() !== guardado)
+  useEffect(() => {
+    if (desactualizado) {
+      qc.invalidateQueries({ queryKey: ["expediente", expedienteId], exact: true })
+      qc.invalidateQueries({ queryKey: ["expedientes"] })
+    }
+  }, [desactualizado, expedienteId, qc])
 
   const borrar = useMutation({
     mutationFn: () => expedientesApi.borrar(expedienteId),
@@ -184,20 +212,26 @@ function Resumen({
       </section>
 
       <section className="rounded-xl border bg-card p-5 shadow-sm">
-        <h2 className="text-sm font-semibold">Datos en PUMA</h2>
-        {pumaCargando ? (
-          <p className="mt-3 text-sm text-muted-foreground">Consultando PUMA…</p>
-        ) : pumaError ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            No se pudo consultar PUMA. Mirá la pestaña &quot;Detalle en PUMA&quot; para ver el error.
-          </p>
-        ) : (
-          <dl className="mt-3 grid gap-4 sm:grid-cols-3">
-            <DatoPuma titulo="Tipo de proceso" valor={puma.tipoProceso} />
-            <DatoPuma titulo="Número de expediente" valor={puma.numero} mono />
-            <DatoPuma titulo="Estado de trámite" valor={puma.estado} />
-          </dl>
-        )}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold">Datos en PUMA</h2>
+          {pumaCargando ? (
+            <p className="text-xs text-muted-foreground">Actualizando desde PUMA…</p>
+          ) : pumaError ? (
+            <p className="text-xs text-muted-foreground">
+              No se pudo consultar PUMA: se muestran los últimos datos guardados.
+            </p>
+          ) : null}
+        </div>
+        <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+          <DatoPuma titulo="Tipo de proceso" valor={puma.tipoProceso} />
+          <DatoPuma titulo="Número de expediente" valor={puma.numero} mono />
+          <DatoPuma titulo="Estado de trámite" valor={puma.estado} />
+        </dl>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <PersonaAsignada exp={exp} />
+        <Dato titulo="Secretaría (PUMA)" valor={exp.id_secretaria ?? "Sin secretaría"} mono />
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
@@ -208,11 +242,48 @@ function Resumen({
   )
 }
 
-function Dato({ titulo, valor }: { titulo: string; valor: string }) {
+/** Persona asignada, editable en el lugar: se guarda al elegir otra opción. */
+function PersonaAsignada({ exp }: { exp: Expediente }) {
+  const qc = useQueryClient()
+  const guardar = useMutation({
+    mutationFn: (id: number | null) =>
+      expedientesApi.actualizar(exp.id, { id_persona_asignada: id }),
+    onSuccess: (actualizado) => {
+      qc.setQueryData(["expediente", exp.id], actualizado)
+      qc.invalidateQueries({ queryKey: ["expedientes"] })
+      toast.success(
+        actualizado.persona_asignada
+          ? `Asignado a ${actualizado.persona_asignada.name}`
+          : "Se quitó la persona asignada",
+      )
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo asignar"),
+  })
+
+  return (
+    <div className="rounded-xl border bg-card p-5 shadow-sm">
+      <label htmlFor="persona-asignada" className="text-sm font-medium text-muted-foreground">
+        Persona asignada
+      </label>
+      <SelectUsuario
+        id="persona-asignada"
+        className="mt-2"
+        value={exp.id_persona_asignada ? String(exp.id_persona_asignada) : ""}
+        onChange={(e) => guardar.mutate(usuarioDeSelect(e.target.value))}
+        disabled={guardar.isPending}
+      />
+      {guardar.isPending && <p className="mt-1 text-xs text-muted-foreground">Guardando…</p>}
+    </div>
+  )
+}
+
+function Dato({ titulo, valor, mono }: { titulo: string; valor: string; mono?: boolean }) {
   return (
     <div className="rounded-xl border bg-card p-5 shadow-sm">
       <p className="text-sm font-medium text-muted-foreground">{titulo}</p>
-      <p className="mt-1 text-lg font-semibold">{valor}</p>
+      <p className={mono ? "mt-1 break-all font-mono text-sm" : "mt-1 text-lg font-semibold"}>
+        {valor}
+      </p>
     </div>
   )
 }

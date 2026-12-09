@@ -143,3 +143,17 @@ def test_cli_admin_idempotente(client: TestClient) -> None:
     assert hacer_admin(email) == 0
     assert hacer_admin(email) == 0
     assert _usuario(user_id).is_admin is True
+
+
+def test_listar_usuarios(client: TestClient, auth_headers: dict[str, str]) -> None:
+    yo = client.get("/auth/me", headers=auth_headers).json()
+    r = client.get("/usuarios", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    usuarios = r.json()
+    assert {"id": yo["id"], "name": yo["name"]} in usuarios
+    # Solo id y nombre: nada de email ni persona de PUMA.
+    assert all(set(u) == {"id", "name"} for u in usuarios)
+
+
+def test_listar_usuarios_sin_auth(client: TestClient) -> None:
+    assert client.get("/usuarios").status_code == 401

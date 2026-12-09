@@ -205,7 +205,14 @@ function AccionLocal({
   const [creado, setCreado] = useState<Expediente | null>(null)
 
   const crear = useMutation({
-    mutationFn: () => expedientesApi.crear({ id_expediente_puma: item.id_expediente }),
+    mutationFn: () =>
+      expedientesApi.crear({
+        id_expediente_puma: item.id_expediente,
+        caratula: item.caratula,
+        numero_expediente: item.numero_expediente,
+        estado_expediente: item.estado_expediente,
+        tipo_proceso: item.tipo_proceso,
+      }),
     onSuccess: (exp) => {
       setCreado(exp)
       toast.success(`Expediente local #${exp.id} creado`, {

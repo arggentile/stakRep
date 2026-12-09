@@ -47,6 +47,48 @@ def test_detalle_puma_ok(
     assert "apikey=***" in url_puma
 
 
+def test_detalle_puma_guarda_datos(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    asociar_persona(client, auth_headers)
+    exp = _crear(client, auth_headers)
+    campos = ("caratula", "numero_expediente", "estado_expediente", "tipo_proceso")
+    assert all(exp[c] is None for c in campos)
+
+    data = {
+        "caratula": "Pérez c/ García s/ daños",
+        "numero_expediente": "VI-00171-F-2022",
+        "estado_expediente": "EN TRAMITE",
+        "tipo_proceso": " PROCESOS ESPECIALES ",
+    }
+    puma_handler[0] = lambda req: httpx.Response(200, json={"success": True, "data": data})
+    assert client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers).is_success
+    r = client.get(f"/expedientes/{exp['id']}", headers=auth_headers).json()
+    assert r["caratula"] == "Pérez c/ García s/ daños"
+    assert r["numero_expediente"] == "VI-00171-F-2022"
+    assert r["estado_expediente"] == "EN TRAMITE"
+    assert r["tipo_proceso"] == "PROCESOS ESPECIALES"
+    assert r["updated_at"] == exp["updated_at"]  # no cuenta como edición
+
+    # Cambia un campo y faltan otros: se actualiza el que vino y se conservan los demás.
+    puma_handler[0] = lambda req: httpx.Response(
+        200, json={"success": True, "data": {"estado_expediente": "ARCHIVADO", "caratula": ""}}
+    )
+    client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers)
+    r = client.get(f"/expedientes/{exp['id']}", headers=auth_headers).json()
+    assert r["estado_expediente"] == "ARCHIVADO"
+    assert r["caratula"] == "Pérez c/ García s/ daños"
+    assert r["numero_expediente"] == "VI-00171-F-2022"
+
+    # Si PUMA responde sin éxito, no se toca nada.
+    puma_handler[0] = lambda req: httpx.Response(
+        200, json={"success": False, "data": {"estado_expediente": "X"}}
+    )
+    client.get(f"/expedientes/{exp['id']}/puma/detalle", headers=auth_headers)
+    r = client.get(f"/expedientes/{exp['id']}", headers=auth_headers).json()
+    assert r["estado_expediente"] == "ARCHIVADO"
+
+
 def test_detalle_puma_sin_auth(client: TestClient, puma_handler: list[Handler]) -> None:
     assert client.get("/expedientes/1/puma/detalle").status_code == 401
 

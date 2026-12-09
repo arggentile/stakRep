@@ -124,15 +124,32 @@ class ExpedienteBase(BaseModel):
 
 
 class ExpedienteCreate(ExpedienteBase):
-    pass
+    # Opcional: al crear desde "Mis expedientes en PUMA" el front ya la tiene.
+    caratula: str | None = Field(default=None, max_length=2000)
+    numero_expediente: str | None = Field(default=None, max_length=200)
+    estado_expediente: str | None = Field(default=None, max_length=200)
+    tipo_proceso: str | None = Field(default=None, max_length=500)
+    id_persona_asignada: int | None = Field(default=None, gt=0)
+    id_secretaria: UUID | None = None
 
 
 class ExpedienteUpdate(BaseModel):
+    """Solo cambia lo enviado. `null` en persona asignada o secretaría las quita."""
+
     id_expediente_puma: UUID4 | None = None
+    id_persona_asignada: int | None = Field(default=None, gt=0)
+    id_secretaria: UUID | None = None
 
 
 class ExpedienteOut(ExpedienteBase):
     id: int
+    caratula: str | None
+    numero_expediente: str | None
+    estado_expediente: str | None
+    tipo_proceso: str | None
+    id_persona_asignada: int | None
+    persona_asignada: AuthorSummary | None
+    id_secretaria: UUID | None
     fecha_creacion: datetime
     updated_at: datetime
 

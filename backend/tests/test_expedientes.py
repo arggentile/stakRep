@@ -61,8 +61,60 @@ def test_crear_expediente_ok(client: TestClient, auth_headers: dict[str, str]) -
     data = _crear(client, auth_headers, puma)
     assert isinstance(data["id"], int)
     assert data["id_expediente_puma"] == puma
+    assert data["caratula"] is None
     assert data["fecha_creacion"]
     assert data["updated_at"]
+
+
+def test_crear_expediente_con_caratula(client: TestClient, auth_headers: dict[str, str]) -> None:
+    r = client.post(
+        "/expedientes",
+        json={
+            "id_expediente_puma": str(uuid.uuid4()),
+            "caratula": "  Pérez c/ García  ",
+            "numero_expediente": "VI-00171-F-2022",
+            "estado_expediente": "EN TRAMITE",
+            "tipo_proceso": "   ",
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert data["caratula"] == "Pérez c/ García"
+    assert data["numero_expediente"] == "VI-00171-F-2022"
+    assert data["estado_expediente"] == "EN TRAMITE"
+    assert data["tipo_proceso"] is None
+
+
+def test_actualizar_puma_borra_datos_puma(client: TestClient, auth_headers: dict[str, str]) -> None:
+    r = client.post(
+        "/expedientes",
+        json={
+            "id_expediente_puma": str(uuid.uuid4()),
+            "caratula": "Vieja",
+            "numero_expediente": "N-1",
+            "estado_expediente": "EN TRAMITE",
+            "tipo_proceso": "ORDINARIO",
+        },
+        headers=auth_headers,
+    )
+    creado = r.json()
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_expediente_puma": creado["id_expediente_puma"]},
+        headers=auth_headers,
+    )
+    assert r.json()["caratula"] == "Vieja"  # mismo ID: se conserva
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_expediente_puma": str(uuid.uuid4())},
+        headers=auth_headers,
+    )
+    data = r.json()
+    assert data["caratula"] is None
+    assert data["numero_expediente"] is None
+    assert data["estado_expediente"] is None
+    assert data["tipo_proceso"] is None
 
 
 def test_crear_expediente_validacion_fallida(
@@ -198,3 +250,97 @@ def test_actualizar_expediente_sin_auth(client: TestClient, auth_headers: dict[s
     creado = _crear(client, auth_headers)
     r = client.patch(f"/expedientes/{creado['id']}", json={"id_expediente_puma": str(uuid.uuid4())})
     assert r.status_code == 401
+
+
+def _yo(client: TestClient, headers: dict[str, str]) -> dict:
+    r = client.get("/auth/me", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_crear_expediente_con_asignacion(client: TestClient, auth_headers: dict[str, str]) -> None:
+    yo = _yo(client, auth_headers)
+    secretaria = str(uuid.uuid4())
+    r = client.post(
+        "/expedientes",
+        json={
+            "id_expediente_puma": str(uuid.uuid4()),
+            "id_persona_asignada": yo["id"],
+            "id_secretaria": secretaria,
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 201, r.text
+    data = r.json()
+    assert data["id_persona_asignada"] == yo["id"]
+    assert data["persona_asignada"] == {"id": yo["id"], "name": yo["name"]}
+    assert data["id_secretaria"] == secretaria
+
+    r = client.get(
+        "/expedientes",
+        params={"id_expediente_puma": data["id_expediente_puma"]},
+        headers=auth_headers,
+    )
+    assert r.json()[0]["persona_asignada"]["id"] == yo["id"]
+
+
+def test_crear_expediente_sin_asignacion(client: TestClient, auth_headers: dict[str, str]) -> None:
+    data = _crear(client, auth_headers)
+    assert data["id_persona_asignada"] is None
+    assert data["persona_asignada"] is None
+    assert data["id_secretaria"] is None
+
+
+def test_asignar_usuario_inexistente(client: TestClient, auth_headers: dict[str, str]) -> None:
+    r = client.post(
+        "/expedientes",
+        json={"id_expediente_puma": str(uuid.uuid4()), "id_persona_asignada": 999999999},
+        headers=auth_headers,
+    )
+    assert r.status_code == 422
+    assert r.json()["detail"] == "El usuario asignado no existe"
+
+    creado = _crear(client, auth_headers)
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_persona_asignada": 999999999},
+        headers=auth_headers,
+    )
+    assert r.status_code == 422
+
+
+def test_actualizar_y_quitar_asignacion(client: TestClient, auth_headers: dict[str, str]) -> None:
+    yo = _yo(client, auth_headers)
+    creado = _crear(client, auth_headers)
+    secretaria = str(uuid.uuid4())
+    r = client.patch(
+        f"/expedientes/{creado['id']}",
+        json={"id_persona_asignada": yo["id"], "id_secretaria": secretaria},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["id_persona_asignada"] == yo["id"]
+    assert r.json()["id_secretaria"] == secretaria
+
+    # Mandar solo un campo no toca los demás.
+    r = client.patch(
+        f"/expedientes/{creado['id']}", json={"id_secretaria": None}, headers=auth_headers
+    )
+    data = r.json()
+    assert data["id_secretaria"] is None
+    assert data["id_persona_asignada"] == yo["id"]
+    assert data["id_expediente_puma"] == creado["id_expediente_puma"]
+
+    r = client.patch(
+        f"/expedientes/{creado['id']}", json={"id_persona_asignada": None}, headers=auth_headers
+    )
+    assert r.json()["persona_asignada"] is None
+
+
+def test_actualizar_puma_null_se_ignora(client: TestClient, auth_headers: dict[str, str]) -> None:
+    creado = _crear(client, auth_headers)
+    r = client.patch(
+        f"/expedientes/{creado['id']}", json={"id_expediente_puma": None}, headers=auth_headers
+    )
+    assert r.status_code == 200
+    assert r.json()["id_expediente_puma"] == creado["id_expediente_puma"]

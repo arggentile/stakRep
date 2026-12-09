@@ -7,6 +7,7 @@ import { z } from "zod"
 import { Button } from "@/components/ui/button"
 import { FieldError, Input, Label } from "@/components/ui/input"
 import { UUID_V4, type ExpedienteInput } from "@/lib/expedientes"
+import { SelectUsuario, usuarioDeSelect } from "@/components/expedientes/select-usuario"
 
 const schema = z.object({
   id_expediente_puma: z
@@ -14,6 +15,8 @@ const schema = z.object({
     .trim()
     .min(1, "Requerido")
     .regex(UUID_V4, "Tiene que ser un UUID versión 4 (ej. 3f2b8c1e-…-4…)"),
+  /** id del usuario como string; "" = sin asignar. */
+  id_persona_asignada: z.string(),
 })
 
 type Form = z.infer<typeof schema>
@@ -37,12 +40,18 @@ export function ExpedienteForm({
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<Form>({ resolver: zodResolver(schema), defaultValues })
+  } = useForm<Form>({
+    resolver: zodResolver(schema),
+    defaultValues: { id_persona_asignada: "", ...defaultValues },
+  })
 
   const submit = async (data: Form) => {
     setServerError(null)
     try {
-      await onSubmit({ id_expediente_puma: data.id_expediente_puma.toLowerCase() })
+      await onSubmit({
+        id_expediente_puma: data.id_expediente_puma.toLowerCase(),
+        id_persona_asignada: usuarioDeSelect(data.id_persona_asignada),
+      })
     } catch (e) {
       setServerError(e instanceof Error ? e.message : "Error")
     }
@@ -79,6 +88,13 @@ export function ExpedienteForm({
           Pegá el UUID que figura en PUMA, o generá uno nuevo.
         </p>
         <FieldError>{errors.id_expediente_puma?.message}</FieldError>
+      </div>
+
+      <div>
+        <Label htmlFor="id_persona_asignada">Persona asignada</Label>
+        <SelectUsuario id="id_persona_asignada" {...register("id_persona_asignada")} />
+        <p className="mt-1 text-xs text-slate-500">Opcional. Se puede cambiar después.</p>
+        <FieldError>{errors.id_persona_asignada?.message}</FieldError>
       </div>
 
       {serverError && (
