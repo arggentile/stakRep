@@ -4,6 +4,7 @@ Revision ID: 002_escritos
 Revises: 001_initial
 Create Date: 2026-12-02 00:00:00
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -20,10 +21,20 @@ def upgrade() -> None:
     op.create_table(
         "escrito",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("user_id", sa.Integer(),
-                  sa.ForeignKey("user.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("post_id", sa.Integer(),
-                  sa.ForeignKey("post.id", ondelete="SET NULL"), nullable=True, index=True),
+        sa.Column(
+            "user_id",
+            sa.Integer(),
+            sa.ForeignKey("user.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+        sa.Column(
+            "post_id",
+            sa.Integer(),
+            sa.ForeignKey("post.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
         sa.Column("tipo", sqlmodel.AutoString(), nullable=False),
         sa.Column("referencia", sqlmodel.AutoString(), nullable=False),
         sa.Column("asunto", sqlmodel.AutoString(), nullable=False),
@@ -43,8 +54,13 @@ def upgrade() -> None:
     op.create_table(
         "escritoevento",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("escrito_id", sa.Integer(),
-                  sa.ForeignKey("escrito.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column(
+            "escrito_id",
+            sa.Integer(),
+            sa.ForeignKey("escrito.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("momento", sa.DateTime(timezone=True), nullable=False),
         sa.Column("origen", sqlmodel.AutoString(), nullable=False),
         sa.Column("status", sa.Integer(), nullable=True),

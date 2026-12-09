@@ -5,6 +5,7 @@ Revises:
 Create Date: 2026-11-26 00:00:00
 
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
@@ -41,8 +42,15 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("title", sqlmodel.AutoString(), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("author_id", sa.Integer(), sa.ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("category_id", sa.Integer(), sa.ForeignKey("category.id", ondelete="RESTRICT"), nullable=False),
+        sa.Column(
+            "author_id", sa.Integer(), sa.ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "category_id",
+            sa.Integer(),
+            sa.ForeignKey("category.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     )
@@ -53,8 +61,12 @@ def upgrade() -> None:
         "comment",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("body", sa.Text(), nullable=False),
-        sa.Column("post_id", sa.Integer(), sa.ForeignKey("post.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("author_id", sa.Integer(), sa.ForeignKey("user.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "post_id", sa.Integer(), sa.ForeignKey("post.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "author_id", sa.Integer(), sa.ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
     op.create_index("ix_comment_post_id", "comment", ["post_id"])
@@ -62,7 +74,9 @@ def upgrade() -> None:
     op.create_table(
         "attachment",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("post_id", sa.Integer(), sa.ForeignKey("post.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "post_id", sa.Integer(), sa.ForeignKey("post.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("filename", sqlmodel.AutoString(), nullable=False),
         sa.Column("stored_name", sqlmodel.AutoString(), nullable=False, unique=True),
         sa.Column("content_type", sqlmodel.AutoString(), nullable=False),

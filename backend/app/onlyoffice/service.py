@@ -33,13 +33,24 @@ FORMATOS_IMPORTABLES = {"docx", "doc", "rtf"}
 
 # --- utilidades ---
 
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
 MESES = (
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
 )
 
 
@@ -58,6 +69,7 @@ def _ruta_archivo(escrito: Escrito) -> Path:
 
 def _nombre_descarga(escrito: Escrito) -> str:
     import re
+
     asunto = re.sub(r"[^\w\s_.-]+", " ", escrito.asunto, flags=re.UNICODE).strip()
     return f"{escrito.referencia} - {asunto}.docx".strip()
 
@@ -98,6 +110,7 @@ def _texto_forcesave(tipo: int) -> str:
 
 
 # --- crear ---
+
 
 async def crear_escrito(
     session: Session,
@@ -178,6 +191,7 @@ async def crear_escrito(
 
 # --- guardar ---
 
+
 async def guardar(
     session: Session, client: OnlyOfficeClient, escrito: Escrito, finalizar: bool
 ) -> dict[str, Any]:
@@ -196,7 +210,9 @@ async def guardar(
         _evento(session, escrito, "orden", f"forcesave → error: {e}")
     else:
         _evento(
-            session, escrito, "orden",
+            session,
+            escrito,
+            "orden",
             f"forcesave → respuesta {codigo} ({_texto_respuesta(codigo)})",
         )
 
@@ -217,8 +233,12 @@ async def guardar(
             escrito.finalizar_pendiente = 1
             session.add(escrito)
             session.commit()
-        _evento(session, escrito, "app",
-                f"Guardado sin confirmar tras {ms} ms; se espera guardado normal al cerrar editor")
+        _evento(
+            session,
+            escrito,
+            "app",
+            f"Guardado sin confirmar tras {ms} ms; se espera guardado normal al cerrar editor",
+        )
         return {"ok": False, "finalizado": False, "detalle": "Guardado sin confirmar"}
 
     _evento(session, escrito, "app", f"Guardado confirmado en {ms} ms")
@@ -240,6 +260,7 @@ async def _esperar_guardado(session: Session, escrito: Escrito, nonce: str) -> b
 
 # --- callback: procesar aviso ---
 
+
 async def procesar_aviso(
     session: Session, client: OnlyOfficeClient, escrito: Escrito, aviso: dict[str, Any]
 ) -> None:
@@ -247,8 +268,13 @@ async def procesar_aviso(
     clave = str(aviso.get("key", ""))
 
     if clave != escrito.doc_key:
-        _evento(session, escrito, "onlyoffice",
-                "Ignorado: corresponde a una sesión de edición anterior", status)
+        _evento(
+            session,
+            escrito,
+            "onlyoffice",
+            "Ignorado: corresponde a una sesión de edición anterior",
+            status,
+        )
         return
 
     if status == 1:
@@ -256,8 +282,13 @@ async def procesar_aviso(
         escrito.sesion_activa = 1 if editando else 0
         session.add(escrito)
         session.commit()
-        _evento(session, escrito, "onlyoffice",
-                "Usuario editando" if editando else "Sin usuarios editando", status)
+        _evento(
+            session,
+            escrito,
+            "onlyoffice",
+            "Usuario editando" if editando else "Sin usuarios editando",
+            status,
+        )
 
     elif status == 2:
         if escrito.estado == "borrador":
@@ -284,11 +315,21 @@ async def procesar_aviso(
         nonce = str(aviso.get("userdata", ""))
         if escrito.estado == "borrador":
             bytes_ = await _almacenar(session, client, escrito, str(aviso.get("url", "")))
-            _evento(session, escrito, "onlyoffice",
-                    f"Guardado forzado ({_texto_forcesave(tipo)}): {bytes_} bytes", status)
+            _evento(
+                session,
+                escrito,
+                "onlyoffice",
+                f"Guardado forzado ({_texto_forcesave(tipo)}): {bytes_} bytes",
+                status,
+            )
         else:
-            _evento(session, escrito, "onlyoffice",
-                    "Guardado forzado ignorado: el escrito ya estaba finalizado", status)
+            _evento(
+                session,
+                escrito,
+                "onlyoffice",
+                "Guardado forzado ignorado: el escrito ya estaba finalizado",
+                status,
+            )
         if nonce:
             escrito.guardado_nonce_ok = nonce
             session.add(escrito)
@@ -303,9 +344,8 @@ async def procesar_aviso(
 
 # --- finalizar ---
 
-async def finalizar_escrito(
-    session: Session, client: OnlyOfficeClient, escrito: Escrito
-) -> None:
+
+async def finalizar_escrito(session: Session, client: OnlyOfficeClient, escrito: Escrito) -> None:
     escrito.estado = "finalizado"
     escrito.finalizado_at = _utcnow()
     escrito.finalizar_pendiente = 0
@@ -318,8 +358,9 @@ async def finalizar_escrito(
         try:
             resp = await client.comando({"c": "drop", "key": escrito.doc_key})
             codigo = int(resp.get("error", -1))
-            _evento(session, escrito, "orden",
-                    f"drop → respuesta {codigo} ({_texto_respuesta(codigo)})")
+            _evento(
+                session, escrito, "orden", f"drop → respuesta {codigo} ({_texto_respuesta(codigo)})"
+            )
         except OnlyOfficeError as e:
             _evento(session, escrito, "orden", f"drop → error: {e}")
 
@@ -331,9 +372,7 @@ async def _finalizar_si_pendiente(
         await finalizar_escrito(session, client, escrito)
 
 
-async def _almacenar(
-    session: Session, client: OnlyOfficeClient, escrito: Escrito, url: str
-) -> int:
+async def _almacenar(session: Session, client: OnlyOfficeClient, escrito: Escrito, url: str) -> int:
     if not url:
         raise OnlyOfficeError("El aviso de ONLYOFFICE no trae la URL del archivo.")
 
@@ -355,6 +394,7 @@ async def _almacenar(
 
 
 # --- helpers públicos usados por routers ---
+
 
 def ruta_archivo(escrito: Escrito) -> Path:
     return _ruta_archivo(escrito)

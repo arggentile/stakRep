@@ -12,11 +12,13 @@ import {
   Loader2,
   Newspaper,
   Search,
+  ShieldCheck,
   SquarePen,
   type LucideIcon,
 } from "lucide-react"
 import { escritosApi, type Escrito } from "@/lib/escritos"
 import { expedientesApi, UUID_V4, type Expediente } from "@/lib/expedientes"
+import { useUsuarioActual } from "@/lib/use-usuario-actual"
 import { useAuth } from "@/stores/auth"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -36,6 +38,7 @@ interface Destino {
   href: string
   icono: LucideIcon
   palabras?: string[]
+  soloAdmin?: boolean
 }
 
 const PANTALLAS: Destino[] = [
@@ -43,6 +46,13 @@ const PANTALLAS: Destino[] = [
   { titulo: "Escritos", href: "/escritos", icono: FileText, palabras: ["documentos", "docx"] },
   { titulo: "Mis expedientes en PUMA", href: "/puma/mis-expedientes", icono: Landmark },
   { titulo: "Posts", href: "/", icono: Newspaper, palabras: ["blog", "inicio"] },
+  {
+    titulo: "Auditoría",
+    href: "/admin/audit",
+    icono: ShieldCheck,
+    palabras: ["admin", "log", "cambios", "historial"],
+    soloAdmin: true,
+  },
 ]
 
 const ACCIONES: Destino[] = [
@@ -62,6 +72,7 @@ const RECIENTES = 50
 export function BusquedaRapida() {
   const router = useRouter()
   const token = useAuth((s) => s.token)
+  const esAdmin = !!useUsuarioActual().data?.is_admin
   const [abierta, setAbierta] = useState(false)
   const [texto, setTexto] = useState("")
 
@@ -154,7 +165,7 @@ export function BusquedaRapida() {
           )}
 
           <CommandGroup heading="Ir a">
-            {PANTALLAS.map((d) => (
+            {PANTALLAS.filter((d) => !d.soloAdmin || esAdmin).map((d) => (
               <ItemDestino key={d.href} destino={d} onSelect={ir} />
             ))}
           </CommandGroup>

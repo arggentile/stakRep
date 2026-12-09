@@ -13,6 +13,7 @@ from app.onlyoffice.client import close_client, init_client
 from app.puma.client import close_puma_client, init_puma_client
 from app.routers import (
     attachments,
+    auditoria,
     auth,
     categories,
     comments,
@@ -75,6 +76,7 @@ app.include_router(estados_movimiento.router)
 app.include_router(onlyoffice_webhook.router)
 app.include_router(puma.router)
 app.include_router(usuarios.router)
+app.include_router(auditoria.router)
 
 
 @app.get("/", tags=["root"])

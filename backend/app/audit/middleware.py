@@ -1,4 +1,5 @@
-"""Middleware ASGI que graba un `AuditEntry` por cada request que escribe.
+"""Middleware ASGI que graba un `AuditEntry` por cada request que escribe o que llamó a un
+servicio externo, junto con esos llamados (`AuditCurl`).
 
 ASGI puro y no `BaseHTTPMiddleware`: este último corre el endpoint en otra tarea y complica la
 propagación del contexto. La escritura en la DB va en un thread (la sesión es síncrona) y si
@@ -15,7 +16,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.audit.contexto import ContextoAudit, _contexto
 from app.config import settings
 from app.db import engine
-from app.models import AuditEntry
+from app.models import AuditCurl, AuditEntry
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +45,17 @@ class AuditMiddleware:
             await self.app(scope, receive, send_con_status)
         finally:
             _contexto.reset(token)
-            if settings.AUDIT_REQUESTS and scope["method"] in settings.AUDIT_METODOS:
+            # Un GET que consultó PUMA también se graba: sin el entry no hay dónde colgar
+            # sus llamados.
+            if settings.AUDIT_REQUESTS and (
+                scope["method"] in settings.AUDIT_METODOS or ctx.llamadas
+            ):
                 entry = _armar_entry(scope, ctx, status_code, inicio)
+                for llamado in ctx.llamadas:
+                    llamado.user_id = ctx.user_id
                 # shield: si el cliente cortó la conexión, igual se graba.
                 with anyio.CancelScope(shield=True):
-                    await anyio.to_thread.run_sync(_guardar, entry)
+                    await anyio.to_thread.run_sync(_guardar, entry, ctx.llamadas)
 
 
 def _armar_entry(scope: Scope, ctx: ContextoAudit, status_code: int, inicio: float) -> AuditEntry:
@@ -70,10 +77,11 @@ def _armar_entry(scope: Scope, ctx: ContextoAudit, status_code: int, inicio: flo
     )
 
 
-def _guardar(entry: AuditEntry) -> None:
+def _guardar(entry: AuditEntry, llamadas: list[AuditCurl] | None = None) -> None:
     try:
         with Session(engine) as session:
             session.add(entry)
+            session.add_all(llamadas or [])
             session.commit()
     except Exception:
         logger.exception("No se pudo grabar el AuditEntry %s", entry.request_id)

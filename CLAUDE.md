@@ -14,6 +14,10 @@ El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `Escrito
 - Schemas del blog en `app/schemas.py`; los de escritos están definidos inline en `routers/escritos.py`.
 - `OnlyOfficeClient` es un singleton creado en el `lifespan` de `main.py`; se inyecta con
   `Depends(get_client)`. Nunca instanciarlo a mano.
+- Los clientes HTTP hacia servicios externos (PUMA, ONLYOFFICE) son `ClienteAuditado`
+  (`app/audit/http.py`), no `httpx.AsyncClient`: cada llamado queda en `auditcurl` con request y
+  respuesta (credenciales enmascaradas) colgado del `AuditEntry` del request. Usalo también para
+  cualquier servicio nuevo.
 - Frontend: todas las páginas son client components (`"use client"`). Data fetching con TanStack
   Query; auth con token JWT en `localStorage` + store Zustand (`stores/auth.ts`). Las páginas
   protegidas llaman `hydrate()` y redirigen a `/login` si no hay token.
@@ -62,8 +66,10 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
 - Los estados (`/estados-movimiento`) los crea solo un admin (`make admin email=...`).
 - El editor (`/escritos/{id}/redactar?volver=/ruta`) vuelve a `volver` al guardar o finalizar;
   solo acepta rutas internas.
-- Los tests usan la DB de desarrollo: todo fixture que cree filas visibles en la UI (estados,
-  p. ej.) tiene que borrarlas al terminar.
+- Los tests usan la DB de desarrollo. El fixture de sesión `_limpiar_db` (`tests/limpieza.py`)
+  registra cada INSERT del ORM hecho en el proceso de pytest y lo borra al final de la corrida
+  (con las carpetas de los escritos). Los INSERT con Core (`insert(...)`, como el audit trail)
+  no se registran: esos los tiene que borrar el test.
 
 ## Comandos
 

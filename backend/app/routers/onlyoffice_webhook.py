@@ -20,7 +20,9 @@ from app.onlyoffice.client import OnlyOfficeClient, OnlyOfficeError, get_client
 router = APIRouter(prefix="/onlyoffice", tags=["onlyoffice-webhook"])
 
 
-def _token_de_cabecera(authorization: str | None, client: OnlyOfficeClient) -> dict[str, Any] | None:
+def _token_de_cabecera(
+    authorization: str | None, client: OnlyOfficeClient
+) -> dict[str, Any] | None:
     if not authorization or not authorization.lower().startswith("bearer "):
         return None
     try:

@@ -21,6 +21,7 @@ from urllib.parse import urlencode, urlparse
 import httpx
 from jose import JWTError, jwt
 
+from app.audit.http import ClienteAuditado
 from app.config import settings
 
 
@@ -55,7 +56,9 @@ class OnlyOfficeClient:
         self.vigencia_descarga = vigencia_descarga
         self.timeout = timeout
 
-        self._http = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
+        self._http = ClienteAuditado(
+            servicio="onlyoffice", timeout=timeout, follow_redirects=False
+        )
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -140,19 +143,23 @@ class OnlyOfficeClient:
     # ------------------------------------------------------------------
     def url_documento(self, escrito: Any) -> str:
         exp = int(time.time()) + self.vigencia_descarga
-        qs = urlencode({
-            "id": escrito.id,
-            "exp": exp,
-            "firma": self.firma_url("documento", escrito.id, exp),
-        })
+        qs = urlencode(
+            {
+                "id": escrito.id,
+                "exp": exp,
+                "firma": self.firma_url("documento", escrito.id, exp),
+            }
+        )
         return f"{self.app_internal_url}/onlyoffice/documento?{qs}"
 
     def url_callback(self, escrito: Any) -> str:
         """La URL de callback no vence: puede llegar horas después."""
-        qs = urlencode({
-            "id": escrito.id,
-            "firma": self.firma_url("callback", escrito.id, 0),
-        })
+        qs = urlencode(
+            {
+                "id": escrito.id,
+                "firma": self.firma_url("callback", escrito.id, 0),
+            }
+        )
         return f"{self.app_internal_url}/onlyoffice/callback?{qs}"
 
     def firma_url(self, accion: str, id: int, exp: int = 0) -> str:

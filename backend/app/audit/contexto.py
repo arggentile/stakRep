@@ -1,4 +1,4 @@
-"""Contexto de auditoría del request en curso (request_id y usuario).
+"""Contexto de auditoría del request en curso (request_id, usuario y llamados externos).
 
 El middleware crea un `ContextoAudit` por request y lo deja en un ContextVar. Las dependencias
 síncronas (como `get_current_user`) corren en un threadpool con una *copia* del contexto:
@@ -9,12 +9,18 @@ objeto mutable y nunca se reasigna la variable fuera del middleware.
 import uuid
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.models import AuditCurl
 
 
 @dataclass
 class ContextoAudit:
     request_id: uuid.UUID = field(default_factory=uuid.uuid4)
     user_id: int | None = None
+    # Llamados a servicios externos hechos durante el request (ver `app.audit.http`).
+    llamadas: list["AuditCurl"] = field(default_factory=list)
 
 
 _contexto: ContextVar[ContextoAudit | None] = ContextVar("audit_contexto", default=None)

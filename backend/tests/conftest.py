@@ -11,13 +11,23 @@ from sqlmodel import Session, delete, select
 from app.config import settings
 from app.db import engine
 from app.main import app
-from app.models import AuditEntry, AuditLog, AuditTrail
+from app.models import AuditCurl, AuditEntry, AuditLog, AuditTrail
 from app.puma.client import PumaClient, get_puma_client
+from tests.limpieza import Registro
 from tests.puma_utils import Handler
 
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "audit: deja activa la auditoría (requests, trail y log)")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _limpiar_db() -> Iterator[None]:
+    """Los tests usan la DB de desarrollo: al terminar la corrida borra todo lo que crearon
+    (usuarios, expedientes, escritos y sus archivos, movimientos...)."""
+    with Registro() as registro:
+        yield
+    registro.limpiar()
 
 
 @pytest.fixture(autouse=True)
@@ -31,12 +41,12 @@ def _sin_auditoria(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPat
 @pytest.fixture
 def agente() -> Iterator[str]:
     """User-Agent único de un test con auditoría. Al terminar borra las AuditEntry con ese
-    User-Agent y los trails/logs de esos requests."""
+    User-Agent y los trails/logs/llamados de esos requests."""
     ua = f"pytest-audit-{uuid.uuid4().hex}"
     yield ua
     with Session(engine) as session:
         requests = select(AuditEntry.request_id).where(AuditEntry.user_agent == ua)
-        for tabla in (AuditTrail, AuditLog):
+        for tabla in (AuditTrail, AuditLog, AuditCurl):
             session.exec(delete(tabla).where(tabla.request_id.in_(requests)))
         session.exec(delete(AuditEntry).where(AuditEntry.user_agent == ua))
         session.commit()

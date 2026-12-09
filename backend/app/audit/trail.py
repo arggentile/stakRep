@@ -25,7 +25,7 @@ from app.config import settings
 from app.models import AuditTrail, utcnow
 
 # Tablas que no se auditan: las propias y las que ya son un log.
-TABLAS_EXCLUIDAS = {"auditentry", "audittrail", "auditlog", "escritoevento"}
+TABLAS_EXCLUIDAS = {"auditentry", "audittrail", "auditlog", "auditcurl", "escritoevento"}
 # Se registra que cambiaron, pero no el valor.
 CAMPOS_OCULTOS = {"password_hash", "guardado_nonce", "guardado_nonce_ok", "doc_key"}
 # Cambian en cada modificación y no aportan: el trail ya tiene su created_at.

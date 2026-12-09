@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     AUDIT_METODOS: list[str] = ["POST", "PUT", "PATCH", "DELETE"]
     # Trail de cambios de modelos (audittrail) y acciones de negocio (auditlog).
     AUDIT_CAMBIOS: bool = True
+    # Llamados a servicios externos (auditcurl) con request y respuesta. Un request que hizo
+    # llamados graba su AuditEntry aunque sea GET. Los bodies de más se truncan (en caracteres).
+    AUDIT_LLAMADAS: bool = True
+    AUDIT_LLAMADAS_MAX_BODY: int = 65536
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

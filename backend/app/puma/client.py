@@ -18,6 +18,7 @@ from uuid import UUID
 
 import httpx
 
+from app.audit.http import ClienteAuditado
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -119,7 +120,8 @@ class PumaClient:
         verify: ssl.SSLContext | bool = (
             ssl.create_default_context(cafile=ca_bundle) if ca_bundle else True
         )
-        self._http = httpx.AsyncClient(
+        self._http = ClienteAuditado(
+            servicio="puma",
             timeout=timeout,
             verify=verify,
             follow_redirects=False,

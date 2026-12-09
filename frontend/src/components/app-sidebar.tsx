@@ -2,7 +2,6 @@
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
 import {
   ChevronsUpDown,
   FileText,
@@ -13,9 +12,10 @@ import {
   Newspaper,
   Plus,
   Scale,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react"
-import { apiGet, type User } from "@/lib/api"
+import { useUsuarioActual } from "@/lib/use-usuario-actual"
 import { useAuth } from "@/stores/auth"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -47,6 +47,7 @@ interface Item {
   /** Prefijo de ruta que marca el ítem como activo (por defecto, `href`). */
   activoEn?: string
   soloConSesion?: boolean
+  soloAdmin?: boolean
 }
 
 const secciones: { titulo: string; items: Item[] }[] = [
@@ -75,6 +76,10 @@ const secciones: { titulo: string; items: Item[] }[] = [
       { titulo: "Nuevo post", href: "/posts/new", icono: Plus, soloConSesion: true },
     ],
   },
+  {
+    titulo: "Administración",
+    items: [{ titulo: "Auditoría", href: "/admin/audit", icono: ShieldCheck, soloAdmin: true }],
+  },
 ]
 
 function estaActivo(pathname: string, item: Item): boolean {
@@ -100,12 +105,7 @@ export function AppSidebar() {
   const router = useRouter()
   const { token, logout } = useAuth()
 
-  const { data: user } = useQuery<User>({
-    queryKey: ["me", token],
-    queryFn: () => apiGet<User>("/auth/me"),
-    enabled: !!token,
-    retry: false,
-  })
+  const { data: user } = useUsuarioActual()
 
   const salir = () => {
     logout()
@@ -138,7 +138,9 @@ export function AppSidebar() {
 
       <SidebarContent>
         {secciones.map((seccion) => {
-          const items = seccion.items.filter((i) => !i.soloConSesion || token)
+          const items = seccion.items.filter(
+            (i) => (!i.soloConSesion || token) && (!i.soloAdmin || user?.is_admin),
+          )
           if (items.length === 0) return null
           return (
             <SidebarGroup key={seccion.titulo}>

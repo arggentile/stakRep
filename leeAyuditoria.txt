@@ -1,0 +1,43 @@
+ 
+- Cada página resuelve los usuarios y los conteos en una sola consulta, sin N+1.
+- limit está limitado a 1–200.
+- /auth/me ahora devuelve is_admin. UserOut solo lo usa ese endpoint, así que no queda expuesto el dato de otros usuarios.
+
+Front
+
+- /admin/audit tiene tres pestañas: Requests, Cambios y Acciones. Cada una tiene sus filtros y paginación del servidor con keepPreviousData, como en expedientes. En Cambios, cada fila se puede desplegar para ver una tabla de cada campo antes y después; los valores ocultos aparecen como ***.
+- /admin/audit/[requestId] muestra los datos del request (usuario, duración, IP, user-agent, plantilla de ruta), sus acciones y cada cambio con su tabla de antes y después.
+- Navegación: la sección "Administración › Auditoría" aparece en el sidebar y en Ctrl+K solo si el usuario es admin. Agregué los nombres a las migas. Si un usuario que no es admin entra por URL, ve "Solo un administrador puede ver la auditoría."
+- useUsuarioActual(): saqué a un hook la consulta de /auth/me que estaba inline en el sidebar, y lo comparten el sidebar, Ctrl+K y la página.
+- Agregué el componente tabs de shadcn 2.3.0, que suma @radix-ui/react-tabs a package.json, y reconstruí el contenedor del front con -V.
+
+Verificación
+
+- make test dio 140 passed, con 7 tests nuevos para /auditoria: 401, 403, que /auth/me informe is_admin, los filtros, el detalle con cambios y acciones, el 404 y el limit fuera de rango. Las tablas de auditoría quedan en 0 filas después de la suite.
+- tsc --noEmit pasa.
+- Las dos páginas compilan sin errores y responden 200.
+
+Para probarlo
+
+1. make admin email=tu@mail para marcar tu usuario como admin.
+2. Recargá el front para que vuelva a pedir /auth/me.
+3. Creá, editá y borrá un post.
+4. Entrá a Administración › Auditoría.
+
+Commit
+
+Como la vez anterior me frenaron sin un OK explícito, te lo pido antes de commitear. Propuesta, sin incluir los 6 archivos que solo reformateó make fmt en la parte 1, que siguen sin commitear:
+
+feat(audit): pantalla /admin/audit para consultar la auditoría
+
+- API /auditoria (solo admins): requests con sus efectos, detalle de un
+  request, cambios de modelos y acciones de negocio, con filtros y
+  paginación del servidor.
+- /auth/me devuelve is_admin; el sidebar y Ctrl+K muestran "Auditoría"
+  solo a los admins.
+- Front: pestañas Requests / Cambios / Acciones y detalle de un request
+  con la tabla de antes y después de cada campo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+¿Lo commiteo?

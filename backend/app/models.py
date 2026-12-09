@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime, Index
+from sqlalchemy import DateTime, Index, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -215,3 +215,32 @@ class AuditLog(SQLModel, table=True):
     model: str | None = Field(default=None, max_length=50)
     model_id: str | None = Field(default=None, max_length=64)
     data: dict | None = Field(default=None, sa_type=JSONB)
+
+
+class AuditCurl(SQLModel, table=True):
+    """Un llamado HTTP del backend a un servicio externo (PUMA, ONLYOFFICE), con su request y
+    su respuesta. Es el panel "Curl" de Yii2Audit. Lo arma `app.audit.http.ClienteAuditado` y
+    lo graba el middleware junto con el `AuditEntry` del request que lo originó."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    # Sin FK a auditentry, como el trail: se graban juntos al terminar el request.
+    request_id: uuid.UUID = Field(index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow, sa_type=DateTime(timezone=True), index=True
+    )
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    servicio: str = Field(max_length=30, index=True)  # puma | onlyoffice
+    method: str = Field(max_length=10)
+    url: str = Field(max_length=2000)  # con apikey, token y firma enmascarados
+    request_headers: dict = Field(sa_type=JSONB)
+    request_body: str | None = Field(default=None, sa_type=Text)
+    # NULL: no hubo respuesta (timeout, error de red); ver `error`.
+    status_code: int | None = None
+    duration_ms: int
+    response_headers: dict | None = Field(default=None, sa_type=JSONB)
+    # Texto (JSON, HTML...) truncado a AUDIT_LLAMADAS_MAX_BODY; NULL si es binario o no hubo.
+    response_body: str | None = Field(default=None, sa_type=Text)
+    response_size: int | None = None  # bytes de la respuesta completa
+    error: str | None = Field(default=None, max_length=500)

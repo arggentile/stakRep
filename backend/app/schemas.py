@@ -28,6 +28,7 @@ class UserOut(BaseModel):
     id: int
     email: EmailStr
     name: str
+    is_admin: bool
     created_at: datetime
 
 

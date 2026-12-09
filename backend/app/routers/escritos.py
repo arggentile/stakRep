@@ -21,6 +21,7 @@ router = APIRouter(prefix="/escritos", tags=["escritos"])
 
 # ---------- schemas ----------
 
+
 class EscritoListOut(BaseModel):
     id: int
     referencia: str
@@ -73,6 +74,7 @@ class EstadoOut(BaseModel):
 
 # ---------- helpers ----------
 
+
 def _buscar_propio(session: Session, id: int, user: User) -> Escrito:
     esc = session.get(Escrito, id)
     if esc is None or esc.user_id != user.id:
@@ -81,6 +83,7 @@ def _buscar_propio(session: Session, id: int, user: User) -> Escrito:
 
 
 # ---------- endpoints ----------
+
 
 @router.get("/tipos", response_model=list[TipoOut])
 def listar_tipos() -> list[TipoOut]:
@@ -125,7 +128,8 @@ async def crear(
 
     try:
         return await service.crear_escrito(
-            session, client,
+            session,
+            client,
             autor=user,
             tipo=tipo,
             asunto=asunto,

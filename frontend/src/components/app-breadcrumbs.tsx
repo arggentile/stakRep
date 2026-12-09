@@ -26,6 +26,8 @@ const NOMBRES: Record<string, string> = {
   redactar: "Redactar",
   login: "Entrar",
   register: "Crear cuenta",
+  admin: "Administración",
+  audit: "Auditoría",
 }
 
 /**
@@ -47,6 +49,8 @@ const RUTAS = [
   "/puma/mis-expedientes",
   "/posts/new",
   "/posts/:id",
+  "/admin/audit",
+  "/admin/audit/:id",
 ]
 
 function esPagina(segmentos: string[]): boolean {
