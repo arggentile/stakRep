@@ -1,22 +1,52 @@
 "use client"
 
-import { use, useState } from "react"
+import { Suspense, use, useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { expedientesApi, type Expediente } from "@/lib/expedientes"
+import type { ConsultaPuma } from "@/lib/puma"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { formatDateTime } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MovimientosExpediente } from "@/components/movimientos/movimientos-expediente"
+import { claveDetallePuma, PumaDetalle } from "@/components/expedientes/puma-detalle"
+import { PumaMovimientos } from "@/components/expedientes/puma-movimientos"
+
+/** Pestañas de la ficha; se reflejan en `?tab=` para poder linkear a cada una. */
+const PESTANIAS = ["resumen", "puma", "movimientos-puma"] as const
+type Pestania = (typeof PESTANIAS)[number]
 
 export default function ExpedienteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
-  const expedienteId = Number(id)
+  // useSearchParams necesita un Suspense alrededor en Next 15.
+  return (
+    <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+      <ExpedienteDetalle expedienteId={Number(id)} />
+    </Suspense>
+  )
+}
+
+function ExpedienteDetalle({ expedienteId }: { expedienteId: number }) {
   const token = useRequireAuth()
   const router = useRouter()
+  const pathname = usePathname()
+  const sp = useSearchParams()
   const qc = useQueryClient()
-  const [copiado, setCopiado] = useState(false)
+
+  const tabParam = sp.get("tab")
+  const tab: Pestania = PESTANIAS.includes(tabParam as Pestania)
+    ? (tabParam as Pestania)
+    : "resumen"
+  const cambiarTab = (t: string) => {
+    const q = new URLSearchParams(sp)
+    if (t === "resumen") q.delete("tab")
+    else q.set("tab", t)
+    const qs = q.toString()
+    router.replace(`${pathname}${qs ? `?${qs}` : ""}`, { scroll: false })
+  }
 
   const { data: exp, isLoading } = useQuery<Expediente>({
     queryKey: ["expediente", expedienteId],
@@ -24,6 +54,16 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
     enabled: !!token,
     retry: false,
   })
+
+  // Misma clave que la pestaña "Detalle en PUMA" sin expand: comparten la caché.
+  const detallePuma = useQuery<ConsultaPuma>({
+    queryKey: claveDetallePuma(expedienteId, []),
+    queryFn: () => expedientesApi.detallePuma(expedienteId, []),
+    enabled: !!token && !!exp,
+    retry: false,
+    staleTime: 60_000,
+  })
+  const puma = resumenPuma(detallePuma.data?.datos)
 
   const borrar = useMutation({
     mutationFn: () => expedientesApi.borrar(expedienteId),
@@ -34,14 +74,8 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
     },
   })
 
-  if (isLoading || !token) return <p className="text-slate-500">Cargando…</p>
-  if (!exp) return <p className="text-slate-500">No encontrado.</p>
-
-  const copiar = async () => {
-    await navigator.clipboard.writeText(exp.id_expediente_puma)
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 1500)
-  }
+  if (isLoading || !token) return <p className="text-muted-foreground">Cargando…</p>
+  if (!exp) return <p className="text-muted-foreground">No encontrado.</p>
 
   return (
     <article className="space-y-6">
@@ -49,20 +83,23 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
         <Link href="/expedientes" className="text-sm text-brand-600 hover:underline">
           ← Volver
         </Link>
-        <div className="mt-3 flex items-start justify-between gap-4">
-          <div>
-            <span className="inline-block rounded bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-              Expediente #{exp.id}
-            </span>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight">Detalle del expediente</h1>
-            <p className="mt-2 text-sm text-slate-500">
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">Expediente #{exp.id}</Badge>
+              {puma.numero && <Badge variant="outline">{puma.numero}</Badge>}
+              {puma.estado && <Badge variant="outline">{puma.estado}</Badge>}
+              {puma.fuero && <Badge variant="outline">{puma.fuero}</Badge>}
+            </div>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight">
+              {puma.caratula ?? "Detalle del expediente"}
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
               Creado el {formatDateTime(exp.fecha_creacion)}
+              {detallePuma.isLoading && " · consultando PUMA…"}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <Link href={`/expedientes/${exp.id}/puma`}>
-              <Button size="sm">Ver en PUMA</Button>
-            </Link>
             <Link href={`/expedientes/${exp.id}/editar`}>
               <Button variant="secondary" size="sm">
                 Editar
@@ -87,10 +124,57 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
         )}
       </header>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-medium text-slate-500">ID de expediente en PUMA</h2>
+      <Tabs value={tab} onValueChange={cambiarTab}>
+        <TabsList>
+          <TabsTrigger value="resumen">Resumen</TabsTrigger>
+          <TabsTrigger value="puma">Detalle en PUMA</TabsTrigger>
+          <TabsTrigger value="movimientos-puma">Movimientos en PUMA</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="resumen" className="mt-4 space-y-6">
+          <Resumen
+            exp={exp}
+            puma={puma}
+            pumaCargando={detallePuma.isLoading}
+            pumaError={detallePuma.isError}
+          />
+          <MovimientosExpediente expedienteId={exp.id} />
+        </TabsContent>
+        <TabsContent value="puma" className="mt-4">
+          <PumaDetalle expedienteId={exp.id} />
+        </TabsContent>
+        <TabsContent value="movimientos-puma" className="mt-4">
+          <PumaMovimientos expedienteId={exp.id} />
+        </TabsContent>
+      </Tabs>
+    </article>
+  )
+}
+
+function Resumen({
+  exp,
+  puma,
+  pumaCargando,
+  pumaError,
+}: {
+  exp: Expediente
+  puma: ResumenPuma
+  pumaCargando: boolean
+  pumaError: boolean
+}) {
+  const [copiado, setCopiado] = useState(false)
+  const copiar = async () => {
+    await navigator.clipboard.writeText(exp.id_expediente_puma)
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 1500)
+  }
+
+  return (
+    <>
+      <section className="rounded-xl border bg-card p-5 shadow-sm">
+        <h2 className="text-sm font-medium text-muted-foreground">ID de expediente en PUMA</h2>
         <div className="mt-2 flex items-center gap-3">
-          <code className="flex-1 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-base text-slate-900">
+          <code className="flex-1 break-all rounded-md bg-muted px-3 py-2 font-mono text-base">
             {exp.id_expediente_puma}
           </code>
           <Button variant="ghost" size="sm" onClick={copiar}>
@@ -99,21 +183,87 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
         </div>
       </section>
 
+      <section className="rounded-xl border bg-card p-5 shadow-sm">
+        <h2 className="text-sm font-semibold">Datos en PUMA</h2>
+        {pumaCargando ? (
+          <p className="mt-3 text-sm text-muted-foreground">Consultando PUMA…</p>
+        ) : pumaError ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            No se pudo consultar PUMA. Mirá la pestaña &quot;Detalle en PUMA&quot; para ver el error.
+          </p>
+        ) : (
+          <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+            <DatoPuma titulo="Tipo de proceso" valor={puma.tipoProceso} />
+            <DatoPuma titulo="Número de expediente" valor={puma.numero} mono />
+            <DatoPuma titulo="Estado de trámite" valor={puma.estado} />
+          </dl>
+        )}
+      </section>
+
       <section className="grid gap-4 sm:grid-cols-2">
         <Dato titulo="Fecha de creación" valor={formatDateTime(exp.fecha_creacion)} />
         <Dato titulo="Última modificación" valor={formatDateTime(exp.updated_at)} />
       </section>
-
-      <MovimientosExpediente expedienteId={exp.id} />
-    </article>
+    </>
   )
 }
 
 function Dato({ titulo, valor }: { titulo: string; valor: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <p className="text-sm font-medium text-slate-500">{titulo}</p>
-      <p className="mt-1 text-lg font-semibold text-slate-900">{valor}</p>
+    <div className="rounded-xl border bg-card p-5 shadow-sm">
+      <p className="text-sm font-medium text-muted-foreground">{titulo}</p>
+      <p className="mt-1 text-lg font-semibold">{valor}</p>
     </div>
   )
+}
+
+function DatoPuma({
+  titulo,
+  valor,
+  mono,
+}: {
+  titulo: string
+  valor: string | null
+  mono?: boolean
+}) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        {titulo}
+      </dt>
+      <dd className={mono ? "mt-1 font-mono text-base" : "mt-1 text-base font-medium"}>
+        {valor ?? <span className="text-muted-foreground">—</span>}
+      </dd>
+    </div>
+  )
+}
+
+type ResumenPuma = ReturnType<typeof resumenPuma>
+
+/**
+ * Datos del encabezado sacados del detalle de PUMA. La respuesta no tiene schema documentado:
+ * se buscan los mismos campos que trae `mis-expedientes` y, si no están, no se muestra nada.
+ */
+function resumenPuma(respuesta: unknown) {
+  const obj = (v: unknown) =>
+    typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+  const sobre = obj(respuesta)
+  const datos = sobre && sobre.success !== false ? (obj(sobre.data) ?? sobre) : null
+  const texto = (k: string) => {
+    const v = datos?.[k]
+    if (typeof v === "string" && v.trim()) return v
+    if (typeof v === "number") return String(v)
+    const anidado = obj(v)
+    for (const n of ["nombre", "descripcion"]) {
+      if (typeof anidado?.[n] === "string") return anidado[n] as string
+    }
+    return null
+  }
+  return {
+    caratula: texto("caratula"),
+    numero: texto("numero_expediente"),
+    estado: texto("estado_expediente"),
+    fuero: texto("fuero"),
+    tipoProceso: texto("tipo_proceso"),
+  }
 }

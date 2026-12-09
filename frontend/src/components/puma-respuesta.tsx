@@ -1,94 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
 import { ApiError } from "@/lib/api"
-import { expedientesApi, type Expediente } from "@/lib/expedientes"
 import { HEADER_URL_PUMA } from "@/lib/puma"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { DatosView } from "@/components/datos-view"
-
-/** Encabezado común de las pantallas de PUMA de un expediente (volver, título, pestañas). */
-export function PumaHeader({
-  expedienteId,
-  token,
-  titulo,
-  actualizando,
-  onActualizar,
-}: {
-  expedienteId: number
-  token: string | null
-  titulo: string
-  actualizando: boolean
-  onActualizar: () => void
-}) {
-  const { data: exp } = useQuery<Expediente>({
-    queryKey: ["expediente", expedienteId],
-    queryFn: () => expedientesApi.obtener(expedienteId),
-    enabled: !!token,
-    retry: false,
-  })
-
-  return (
-    <header className="space-y-4">
-      <Link href={`/expedientes/${expedienteId}`} className="text-sm text-brand-600 hover:underline">
-        ← Volver al expediente
-      </Link>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <span className="inline-block rounded bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-            Expediente #{expedienteId}
-          </span>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight">{titulo}</h1>
-          {exp && <p className="mt-2 font-mono text-xs text-slate-500">{exp.id_expediente_puma}</p>}
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onActualizar}
-          disabled={actualizando || !token}
-        >
-          {actualizando ? "Consultando…" : "Actualizar"}
-        </Button>
-      </div>
-      <PumaTabs expedienteId={expedienteId} />
-    </header>
-  )
-}
-
-function PumaTabs({ expedienteId }: { expedienteId: number }) {
-  const pathname = usePathname()
-  const base = `/expedientes/${expedienteId}/puma`
-  const tabs = [
-    { href: base, texto: "Detalle" },
-    { href: `${base}/movimientos`, texto: "Movimientos" },
-  ]
-  return (
-    <nav className="flex gap-1 border-b border-slate-200">
-      {tabs.map((t) => {
-        const activo = pathname === t.href
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={activo ? "page" : undefined}
-            className={cn(
-              "-mb-px border-b-2 px-4 py-2 text-sm font-medium transition",
-              activo
-                ? "border-brand-600 text-brand-700"
-                : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700",
-            )}
-          >
-            {t.texto}
-          </Link>
-        )
-      })}
-    </nav>
-  )
-}
 
 /** URL de PUMA que viene en el header de una respuesta de error del backend, si la hay. */
 export function urlPumaDeError(error: unknown): string | null {

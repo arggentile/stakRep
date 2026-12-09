@@ -82,7 +82,9 @@ def get_post(post_id: int, session: Session = Depends(get_session)) -> PostDetai
         created_at=post.created_at,
         updated_at=post.updated_at,
         author=AuthorSummary(id=post.author.id, name=post.author.name),  # type: ignore[arg-type]
-        category=CategorySummary(id=post.category.id, name=post.category.name, slug=post.category.slug),  # type: ignore[arg-type]
+        category=CategorySummary(
+            id=post.category.id, name=post.category.name, slug=post.category.slug
+        ),  # type: ignore[arg-type]
         comments=[
             CommentOut(
                 id=c.id,  # type: ignore[arg-type]

@@ -42,8 +42,6 @@ const RUTAS = [
   "/expedientes/nuevo",
   "/expedientes/:id",
   "/expedientes/:id/editar",
-  "/expedientes/:id/puma",
-  "/expedientes/:id/puma/movimientos",
   "/escritos",
   "/escritos/nuevo",
   "/escritos/:id",

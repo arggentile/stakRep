@@ -56,9 +56,7 @@ class OnlyOfficeClient:
         self.vigencia_descarga = vigencia_descarga
         self.timeout = timeout
 
-        self._http = ClienteAuditado(
-            servicio="onlyoffice", timeout=timeout, follow_redirects=False
-        )
+        self._http = ClienteAuditado(servicio="onlyoffice", timeout=timeout, follow_redirects=False)
 
     async def aclose(self) -> None:
         await self._http.aclose()

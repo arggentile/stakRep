@@ -66,7 +66,7 @@ function ArchivoMovimiento({ idMov, idArchivo }: { idMov: string; idArchivo: str
   })
 
   const volver = expedienteId
-    ? { href: `/expedientes/${expedienteId}/puma/movimientos`, texto: "← Volver a los movimientos" }
+    ? { href: `/expedientes/${expedienteId}?tab=movimientos-puma`, texto: "← Volver a los movimientos" }
     : { href: "/puma/mis-expedientes", texto: "← Volver a mis expedientes en PUMA" }
 
   return (
