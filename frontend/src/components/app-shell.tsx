@@ -28,8 +28,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (pathname === "/login" || pathname === "/register") {
     return (
-      <main className="flex min-h-full items-center justify-center bg-muted/40 px-4 py-12">
-        <div className="w-full max-w-sm rounded-lg border bg-card p-8 shadow-sm">{children}</div>
+      <main className="flex min-h-full items-center justify-center bg-gradient-to-br from-indigo-50 via-background to-violet-50 px-4 py-12">
+        <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-suave">{children}</div>
       </main>
     )
   }
@@ -39,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur-md">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
           <AppBreadcrumbs />
@@ -47,7 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <BusquedaRapida />
           </div>
         </header>
-        <main className="w-full flex-1 px-4 py-6 md:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-8 md:px-8 lg:px-10">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   )

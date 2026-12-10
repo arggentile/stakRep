@@ -53,8 +53,24 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
 - `mis-expedientes` responde `{success, data: {items: [...], links, paginado}}`; cada ítem trae
   `id_expediente` (UUID v4), `numero_expediente`, `caratula`, `estado_expediente`, `fuero`, etc.
   `extraerPaginaPuma` (`components/puma/mis-expedientes-tabla.tsx`) lo interpreta.
+- Organismos (secretarías): `PumaClient.organismos(descripcion)` → `GET /puma/organismos`. Vive
+  en otro servicio ("principal"), con URL completa en `PUMA_ORGANISMOS_URL` (no usa el patrón del
+  gateway ni la persona). El movimiento guarda `id_secretaria` + `secretaria` (copia de la
+  descripción; van juntos). En el front: `components/puma/select-organismo.tsx` (cmdk).
 - `GET /expedientes?id_expediente_puma=a&id_expediente_puma=b` (repetible) dice qué expedientes
   de PUMA ya tienen expediente local.
+
+### Firma digital de PDF (port de `syncfirma`, ver `firma.md`)
+
+- `app/firma/` (tokens, limite, service) + `routers/firma.py` (web) y `routers/sync_firma.py`
+  (firmador externo, mismo contrato que el módulo Yii). Pantalla `/firma`.
+- Solo se firman escritos **finalizados**; el escrito no se toca: el PDF base y los firmados van
+  en `ESCRITOS_DIR/{id}/escrito.pdf` y `firmas/`, cada firma es una fila de `firma_escrito`.
+- `/sync-firma/*` se autentica con un JWT propio por carpeta (`aud=syncfirma`, hash en la
+  carpeta: reemitir invalida el anterior), no con el login. `firma_limite` (rate limit) se
+  escribe con upsert de Core: los tests lo borran a mano.
+- El firmador PJRN se abre bajando un `.cp-sign` v3 con un JWT RS256 (`FIRMA_RSA_*`). La clave
+  privada vive en `backend/secrets/` (gitignored): nunca commitearla ni copiarla a otro lado.
 
 ### Movimientos de expediente
 
@@ -63,6 +79,10 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
   vínculo falla, lo descarta con `onlyoffice.service.descartar_escrito`.
 - Un escrito se vincula a un solo movimiento (`id_escrito` UNIQUE) y tiene que ser del usuario.
   Vincular, desvincular o borrar el movimiento deja un `EscritoEvento` en el escrito.
+- El movimiento guarda copias `tipo_escrito` y `asunto` del escrito, y `id_destinatario` (FK
+  `user`). Al crear el escrito desde el movimiento se elige un usuario y en el escrito/plantilla
+  se escribe su `name` (`escrito.destinatario` sigue siendo texto). Al vincular un escrito
+  existente se copian tipo y asunto si no vinieron.
 - Los estados (`/estados-movimiento`) los crea solo un admin (`make admin email=...`).
 - El editor (`/escritos/{id}/redactar?volver=/ruta`) vuelve a `volver` al guardar o finalizar;
   solo acepta rutas internas.
@@ -114,7 +134,7 @@ Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V
   `button` acepta además los alias viejos (`primary`, `danger`, `md`) y `ui/input` re-exporta
   `Textarea`, `Select`, `Label`, `FieldError`.
 - Colores: usar los tokens del tema (`bg-primary`, `text-muted-foreground`, `border`…) definidos en
-  `globals.css`; `brand-*` queda como azul institucional para las páginas viejas.
+  `globals.css`; `brand-*` es la misma escala índigo que `--primary` (la usan las páginas viejas). Sombra de tarjetas/tablas: `shadow-suave`.
 - Layout: `components/app-shell.tsx` (sidebar + breadcrumbs). Las secciones del menú están en
   `app-sidebar.tsx` y los nombres de las migas en `app-breadcrumbs.tsx` (agregar ahí las rutas
   nuevas). Login/registro y el editor ONLYOFFICE se muestran sin sidebar.

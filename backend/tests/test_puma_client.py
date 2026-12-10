@@ -166,3 +166,45 @@ async def test_no_loguea_apikey(caplog: pytest.LogCaptureFixture) -> None:
         await _cliente(handler).mis_expedientes(PERSONA)
     assert "clave-secreta" not in caplog.text
     assert "apikey=***" in caplog.text  # la línea de httpx sigue, pero enmascarada
+
+
+ORGANISMOS = "https://puma.ejemplo.gob.ar/principal/api/v1/organismos"
+
+
+async def test_organismos_url_y_parametros() -> None:
+    pedidos, handler = _capturar()
+    cliente = PumaClient(
+        base_url=BASE,
+        api_key="k",
+        organismos_url=ORGANISMOS,
+        transport=httpx.MockTransport(handler),
+    )
+    r = await cliente.organismos("  secretaria ", page=2)
+    url = pedidos[0].url
+    assert str(url.copy_with(query=None)) == ORGANISMOS
+    assert url.params["descripcion"] == "secretaria"
+    assert url.params["page"] == "2"
+    assert "apikey=***" in r.url
+
+
+async def test_organismos_sin_descripcion_no_manda_el_parametro() -> None:
+    pedidos, handler = _capturar()
+    cliente = PumaClient(
+        base_url=BASE,
+        api_key="k",
+        organismos_url=ORGANISMOS,
+        transport=httpx.MockTransport(handler),
+    )
+    await cliente.organismos("   ")
+    assert "descripcion" not in pedidos[0].url.params
+
+
+async def test_organismos_sin_configurar() -> None:
+    _, handler = _capturar()
+    with pytest.raises(PumaConfigError):
+        await _cliente(handler).organismos("x")
+
+
+def test_organismos_url_sin_https() -> None:
+    with pytest.raises(ValueError, match="PUMA_ORGANISMOS_URL"):
+        PumaClient(base_url=BASE, api_key="k", organismos_url="http://172.16.100.94/x")

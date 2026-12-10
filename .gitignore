@@ -31,3 +31,8 @@ backend/uploads/*
 
 # Logs
 *.log
+
+# Claves y archivos de firma (nunca al repo)
+backend/secrets/
+*-private.pem
+*.cp-sign

@@ -3,7 +3,9 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
+  ArrowRightLeft,
   ChevronsUpDown,
+  FileSignature,
   FileText,
   FolderOpen,
   ListChecks,
@@ -57,7 +59,9 @@ const secciones: { titulo: string; items: Item[] }[] = [
     titulo: "Trámite",
     items: [
       { titulo: "Expedientes", href: "/expedientes", icono: FolderOpen },
+      { titulo: "Movimientos", href: "/movimientos", icono: ArrowRightLeft },
       { titulo: "Escritos", href: "/escritos", icono: FileText },
+      { titulo: "Firma digital", href: "/firma", icono: FileSignature },
     ],
   },
   {
@@ -130,11 +134,11 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/expedientes">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
+                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-sm">
                   <Scale className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-serif text-base font-semibold">
+                  <span className="truncate text-base font-bold text-foreground">
                     Gestión judicial
                   </span>
                   <span className="truncate text-xs text-sidebar-foreground/70">
@@ -155,7 +159,7 @@ export function AppSidebar() {
           if (items.length === 0) return null
           return (
             <SidebarGroup key={seccion.titulo}>
-              <SidebarGroupLabel className="text-sidebar-foreground/60">
+              <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-wider text-sidebar-foreground/60">
                 {seccion.titulo}
               </SidebarGroupLabel>
               <SidebarGroupContent>

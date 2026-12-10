@@ -84,6 +84,7 @@ def puma_handler() -> Iterator[list[Handler]]:
         return PumaClient(
             base_url="https://puma.ejemplo.gob.ar",
             api_key="k",
+            organismos_url="https://puma.ejemplo.gob.ar/principal/api/v1/organismos",
             transport=httpx.MockTransport(lambda req: holder[0](req)),
         )
 

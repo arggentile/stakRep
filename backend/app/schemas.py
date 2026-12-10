@@ -1,19 +1,22 @@
 """Esquemas Pydantic de request/response (separados de los modelos de DB)."""
+"""
+Define las estructuras de datos que entran (requests) y salen (responses) de la API, separadas de las tablas 
+de la base de datos para validar formatos y evitar exponer datos sensibles (como hashes de contraseñas).
+"""
 
 from datetime import datetime
 from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import (
-    UUID4,
-    AwareDatetime,
-    BaseModel,
-    EmailStr,
-    Field,
-    StringConstraints,
-    model_validator,
+    UUID4,            # Valida específicamente UUID versión 4
+    AwareDatetime,    # Exige que la fecha/hora incluya zona horaria (ej. -03:00 o Z)
+    BaseModel,        # Clase base de Pydantic para validación y serialización
+    EmailStr,         # Valida formato de correo electrónico
+    Field,            # Define restricciones (largo mínimo/máximo, mayor que, valores por defecto)
+    StringConstraints,# Restricciones reutilizables para cadenas de texto
+    model_validator,  # Decorador para validaciones que involucran varios campos a la vez
 )
-
 
 # ---------- Auth ----------
 class UserRegister(BaseModel):
@@ -167,6 +170,19 @@ class MovimientoExpedienteBase(BaseModel):
     # Fecha del movimiento, elegida por el usuario. Exige zona horaria.
     fecha_creacion: AwareDatetime
     id_escrito: int | None = Field(default=None, gt=0)
+    # Copias de los datos del escrito; si se vincula un escrito y faltan, se toman de él.
+    tipo_escrito: str | None = Field(default=None, min_length=1, max_length=20)
+    asunto: str | None = Field(default=None, min_length=1, max_length=200)
+    id_destinatario: int | None = Field(default=None, gt=0)
+    # Organismo de PUMA (GET /puma/organismos) y su descripción, tal como vino de PUMA.
+    id_secretaria: UUID | None = None
+    secretaria: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _secretaria_completa(self) -> Self:
+        if (self.id_secretaria is None) != (self.secretaria is None):
+            raise ValueError("id_secretaria y secretaria van juntos")
+        return self
 
 
 class MovimientoExpedienteCreate(MovimientoExpedienteBase):
@@ -180,6 +196,11 @@ class MovimientoExpedienteUpdate(BaseModel):
     fecha_creacion: AwareDatetime | None = None
     # null explícito = desvincular el escrito.
     id_escrito: int | None = Field(default=None, gt=0)
+    tipo_escrito: str | None = Field(default=None, min_length=1, max_length=20)
+    asunto: str | None = Field(default=None, min_length=1, max_length=200)
+    id_destinatario: int | None = Field(default=None, gt=0)
+    id_secretaria: UUID | None = None
+    secretaria: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def _sin_null_en_obligatorios(self) -> Self:
@@ -187,6 +208,12 @@ class MovimientoExpedienteUpdate(BaseModel):
         for campo in ("id_expediente", "id_estado", "descripcion", "fecha_creacion"):
             if campo in self.model_fields_set and getattr(self, campo) is None:
                 raise ValueError(f"{campo} no puede ser null")
+        # La secretaría se cambia o se borra entera: id y descripción juntos.
+        enviados = {"id_secretaria", "secretaria"} & self.model_fields_set
+        if enviados and (
+            len(enviados) == 1 or (self.id_secretaria is None) != (self.secretaria is None)
+        ):
+            raise ValueError("id_secretaria y secretaria van juntos")
         return self
 
 
@@ -220,9 +247,19 @@ class EscritoVinculadoOut(BaseModel):
     propio: bool
 
 
+class ExpedienteDeMovimientoOut(BaseModel):
+    """Datos del expediente para mostrar en el listado general de movimientos."""
+
+    id: int
+    numero_expediente: str | None
+    caratula: str | None
+
+
 class MovimientoExpedienteDetalleOut(MovimientoExpedienteOut):
     estado: EstadoMovimientoOut
     escrito: EscritoVinculadoOut | None
+    destinatario: AuthorSummary | None
+    expediente: ExpedienteDeMovimientoOut
 
 
 # ---------- Catálogos (temáticas, criterios de actuación) ----------

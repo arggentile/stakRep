@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPostForm } from "@/lib/api"
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from "@/lib/api"
 
 export interface EstadoMovimiento {
   id: string
@@ -22,9 +22,18 @@ export interface Movimiento {
   /** Fecha del movimiento, elegida por el usuario (ISO con zona horaria). */
   fecha_creacion: string
   id_escrito: number | null
+  /** Copias del tipo y asunto del escrito (null si el movimiento no tiene escrito). */
+  tipo_escrito: string | null
+  asunto: string | null
+  id_destinatario: number | null
+  /** Organismo de PUMA y su descripción (copia). */
+  id_secretaria: string | null
+  secretaria: string | null
   updated_at: string
   estado: EstadoMovimiento
   escrito: EscritoVinculado | null
+  destinatario: { id: number; name: string } | null
+  expediente: { id: number; numero_expediente: string | null; caratula: string | null }
 }
 
 export interface MovimientoInput {
@@ -32,20 +41,27 @@ export interface MovimientoInput {
   id_estado: string
   descripcion: string
   fecha_creacion: string
+  tipo_escrito?: string | null
+  asunto?: string | null
+  id_destinatario?: number | null
+  /** Van juntos: los dos con valor o los dos null. */
+  id_secretaria?: string | null
+  secretaria?: string | null
 }
 
 /** Datos del escrito nuevo (los mismos que pide "Redactar escrito"). */
 export interface EscritoInput {
   tipo: string
   asunto: string
-  destinatario: string
+  /** Usuario del sistema; en el documento se escribe su nombre. */
+  id_destinatario: number
   archivo?: File
 }
 
 function agregarEscrito(form: FormData, e: EscritoInput) {
   form.append("tipo", e.tipo)
   form.append("asunto", e.asunto)
-  form.append("destinatario", e.destinatario)
+  form.append("id_destinatario", String(e.id_destinatario))
   if (e.archivo) form.append("archivo", e.archivo)
 }
 
@@ -54,6 +70,13 @@ export const movimientosApi = {
 
   listar: (idExpediente: number) =>
     apiGet<Movimiento[]>(`/movimientos-expediente?id_expediente=${idExpediente}&limit=200`),
+
+  /** Todos los movimientos (de cualquier expediente), del más reciente al más viejo. */
+  listarTodos(params: { limit: number; offset: number; idEstado?: string }) {
+    const q = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) })
+    if (params.idEstado) q.set("id_estado", params.idEstado)
+    return apiGet<Movimiento[]>(`/movimientos-expediente?${q}`)
+  },
 
   crear: (data: MovimientoInput) => apiPost<Movimiento>("/movimientos-expediente", data),
 
@@ -64,6 +87,10 @@ export const movimientosApi = {
     form.append("id_estado", data.id_estado)
     form.append("descripcion", data.descripcion)
     form.append("fecha_creacion", data.fecha_creacion)
+    if (data.id_secretaria && data.secretaria) {
+      form.append("id_secretaria", data.id_secretaria)
+      form.append("secretaria", data.secretaria)
+    }
     agregarEscrito(form, escrito)
     return apiPostForm<Movimiento>("/movimientos-expediente/con-escrito", form)
   },
@@ -74,6 +101,10 @@ export const movimientosApi = {
     agregarEscrito(form, escrito)
     return apiPostForm<Movimiento>(`/movimientos-expediente/${idMovimiento}/escrito`, form)
   },
+
+  /** PATCH: solo cambia los campos enviados; null en tipo/asunto/destinatario los borra. */
+  actualizar: (id: string, data: Partial<MovimientoInput>) =>
+    apiPatch<Movimiento>(`/movimientos-expediente/${id}`, data),
 
   borrar: (id: string) => apiDelete(`/movimientos-expediente/${id}`),
 }

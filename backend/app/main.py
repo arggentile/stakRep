@@ -21,10 +21,12 @@ from app.routers import (
     escritos,
     estados_movimiento,
     expedientes,
+    firma,
     movimientos_expediente,
     onlyoffice_webhook,
     posts,
     puma,
+    sync_firma,
     tematicas,
     usuarios,
 )
@@ -81,6 +83,8 @@ app.include_router(tematicas.router)
 app.include_router(criterios_actuacion.router)
 app.include_router(usuarios.router)
 app.include_router(auditoria.router)
+app.include_router(firma.router)
+app.include_router(sync_firma.router)
 
 
 @app.get("/", tags=["root"])

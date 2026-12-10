@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Download, Eye, FilePlus, PenLine, Plus } from "lucide-react"
+import { Download, Eye, FilePlus, Pencil, PenLine, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { escritosApi } from "@/lib/escritos"
 import { movimientosApi, rutaRedactar, type Movimiento } from "@/lib/movimientos"
@@ -18,6 +18,21 @@ import { MovimientoDialog } from "@/components/movimientos/movimiento-dialog"
 export function MovimientosExpediente({ expedienteId }: { expedienteId: number }) {
   const [nuevo, setNuevo] = useState(false)
   const [paraEscrito, setParaEscrito] = useState<Movimiento | null>(null)
+  const [editando, setEditando] = useState<Movimiento | null>(null)
+  const qc = useQueryClient()
+
+  const borrar = useMutation({
+    mutationFn: (m: Movimiento) => movimientosApi.borrar(m.id),
+    onSuccess: async (_, m) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["movimientos", expedienteId] }),
+        qc.invalidateQueries({ queryKey: ["movimientos", "todos"] }),
+        m.id_escrito && qc.invalidateQueries({ queryKey: ["escrito", m.id_escrito] }),
+      ])
+      toast.success("Movimiento borrado")
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo borrar"),
+  })
 
   const { data: movimientos, isLoading } = useQuery<Movimiento[]>({
     queryKey: ["movimientos", expedienteId],
@@ -43,11 +58,41 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
         cell: ({ row }) => <Badge variant="info">{row.original.estado.nombre}</Badge>,
       },
       {
+        id: "secretaria",
+        accessorFn: (m) => m.secretaria ?? "",
+        header: ({ column }) => <ColumnaOrdenable column={column} titulo="Secretaría" />,
+        cell: ({ row }) =>
+          row.original.secretaria ?? <span className="text-muted-foreground">—</span>,
+      },
+      {
         accessorKey: "descripcion",
         header: "Descripción",
         cell: ({ row }) => (
           <p className="max-w-xl whitespace-pre-line">{row.original.descripcion}</p>
         ),
+      },
+      {
+        id: "tipo_escrito",
+        accessorFn: (m) => m.tipo_escrito ?? "",
+        header: ({ column }) => <ColumnaOrdenable column={column} titulo="Tipo" />,
+        cell: ({ row }) =>
+          row.original.tipo_escrito ? (
+            <span className="capitalize">{row.original.tipo_escrito}</span>
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
+      },
+      {
+        accessorKey: "asunto",
+        header: "Asunto",
+        cell: ({ row }) => row.original.asunto ?? <span className="text-muted-foreground">—</span>,
+      },
+      {
+        id: "destinatario",
+        accessorFn: (m) => m.destinatario?.name ?? "",
+        header: ({ column }) => <ColumnaOrdenable column={column} titulo="Destinatario" />,
+        cell: ({ row }) =>
+          row.original.destinatario?.name ?? <span className="text-muted-foreground">—</span>,
       },
       {
         id: "escrito",
@@ -78,6 +123,10 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
           const e = m.escrito
           return (
             <div className="flex justify-end gap-1">
+              <Button variant="ghost" size="sm" onClick={() => setEditando(m)}>
+                <Pencil />
+                Editar
+              </Button>
               {!e && (
                 <Button variant="ghost" size="sm" onClick={() => setParaEscrito(m)}>
                   <FilePlus />
@@ -114,12 +163,26 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
                   </Button>
                 </>
               )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                disabled={borrar.isPending && borrar.variables?.id === m.id}
+                onClick={() => {
+                  const aviso = e ? " El escrito vinculado no se borra." : ""
+                  if (confirm(`¿Borrar el movimiento «${m.descripcion.slice(0, 60)}»?${aviso}`))
+                    borrar.mutate(m)
+                }}
+              >
+                <Trash2 />
+                Borrar
+              </Button>
             </div>
           )
         },
       },
     ]
-  }, [expedienteId])
+  }, [expedienteId, borrar])
 
   return (
     <section className="space-y-4">
@@ -149,7 +212,15 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
         expedienteId={expedienteId}
         abierto={!!paraEscrito}
         onAbiertoChange={(v) => !v && setParaEscrito(null)}
+        modo="escrito"
         movimiento={paraEscrito}
+      />
+      <MovimientoDialog
+        expedienteId={expedienteId}
+        abierto={!!editando}
+        onAbiertoChange={(v) => !v && setEditando(null)}
+        modo="editar"
+        movimiento={editando}
       />
     </section>
   )

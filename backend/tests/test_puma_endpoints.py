@@ -146,3 +146,21 @@ def test_mis_expedientes_page_invalida(
     asociar_persona(client, auth_headers)
     r = client.get("/puma/mis-expedientes", params={"page": 0}, headers=auth_headers)
     assert r.status_code == 422
+
+
+def test_organismos_no_necesita_persona(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    vistos: list[httpx.Request] = []
+    item = {"id_organismo": "75b06766-258b-47bf-b289-af6aa89f01f8", "descripcion": "SECRETARIA"}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True, "data": {"items": [item]}})
+
+    puma_handler[0] = handler
+    r = client.get("/puma/organismos", params={"descripcion": "secre"}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["items"] == [item]
+    assert vistos[0].url.path == "/principal/api/v1/organismos"
+    assert vistos[0].url.params["descripcion"] == "secre"

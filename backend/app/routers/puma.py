@@ -80,3 +80,15 @@ async def archivo_movimiento(
         ),
         response,
     )
+
+
+@router.get("/organismos")
+async def organismos(
+    response: Response,
+    descripcion: str | None = Query(default=None, max_length=200),
+    page: int | None = Query(default=None, ge=1),
+    _user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Organismos de PUMA (secretarías) para el autocompletar. No necesita persona PUMA."""
+    return await llamar_puma(puma.organismos(descripcion, page=page), response)

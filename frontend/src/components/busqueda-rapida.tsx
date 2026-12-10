@@ -4,7 +4,9 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import {
+  ArrowRightLeft,
   FilePlus,
+  FileSignature,
   FileText,
   FolderOpen,
   FolderPlus,
@@ -45,7 +47,19 @@ interface Destino {
 
 const PANTALLAS: Destino[] = [
   { titulo: "Expedientes", href: "/expedientes", icono: FolderOpen, palabras: ["causas"] },
+  {
+    titulo: "Movimientos",
+    href: "/movimientos",
+    icono: ArrowRightLeft,
+    palabras: ["estados", "secretaría"],
+  },
   { titulo: "Escritos", href: "/escritos", icono: FileText, palabras: ["documentos", "docx"] },
+  {
+    titulo: "Firma digital",
+    href: "/firma",
+    icono: FileSignature,
+    palabras: ["firmar", "pdf", "certificado", "token"],
+  },
   { titulo: "Mis expedientes en PUMA", href: "/puma/mis-expedientes", icono: Landmark },
   { titulo: "Posts", href: "/", icono: Newspaper, palabras: ["blog", "inicio"] },
   {

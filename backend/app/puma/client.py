@@ -102,6 +102,7 @@ class PumaClient:
         base_url: str,
         api_key: str,
         run_mode: str = "local",
+        organismos_url: str = "",
         timeout: float = 20.0,
         ca_bundle: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -109,12 +110,18 @@ class PumaClient:
         base_url = base_url.strip().rstrip("/")
         if base_url and not base_url.lower().startswith("https://"):
             raise ValueError("PUMA_BASE_URL debe usar https://")
+        organismos_url = organismos_url.strip().rstrip("/")
+        if organismos_url and not organismos_url.lower().startswith("https://"):
+            raise ValueError("PUMA_ORGANISMOS_URL debe usar https://")
         if run_mode not in _PREFIJOS:
             raise ValueError(f"PUMA_RUN_MODE inválido: {run_mode!r} (local, dev o prod)")
 
         self.base_url = base_url
         self._api_key = api_key
         self.prefijo = _PREFIJOS[run_mode]
+        # Organismos (secretarías, juzgados...) viven en otro servicio de PUMA ("principal"),
+        # fuera del gateway de expedientes: la URL completa se configura aparte.
+        self.organismos_url = organismos_url
 
         # Verificación TLS siempre activa; ca_bundle solo agrega una CA propia.
         verify: ssl.SSLContext | bool = (
@@ -196,6 +203,20 @@ class PumaClient:
             {"id_persona": id_persona, "page": page, "caratula": caratula, "expand": expand},
         )
 
+    async def organismos(
+        self, descripcion: str | None = None, page: int | None = None
+    ) -> PumaRespuesta:
+        """Busca organismos (p. ej. secretarías) por `descripcion`. No depende de la persona.
+
+        Responde `{success, data: {items: [{id_organismo, descripcion, ...}], links, paginado}}`.
+        """
+        if not self.organismos_url:
+            raise PumaConfigError("La búsqueda de organismos de PUMA no está configurada")
+        descripcion = (descripcion or "").strip() or None
+        return await self._get_url(
+            self.organismos_url, {"descripcion": descripcion, "page": page}, "organismos"
+        )
+
     # ------------------------------------------------------------------
     # Internos
     # ------------------------------------------------------------------
@@ -216,13 +237,19 @@ class PumaClient:
         )
 
     async def _get(self, servicio: str, ruta: str, params: dict[str, Any]) -> PumaRespuesta:
-        if not self.base_url or not self._api_key:
+        if not self.base_url:
+            raise PumaConfigError("El servicio PUMA no está configurado")
+        return await self._get_url(self.url(servicio, ruta), params, ruta)
+
+    async def _get_url(self, base: str, params: dict[str, Any], ruta: str) -> PumaRespuesta:
+        """GET a `base` con `params` + apikey. `ruta` solo identifica el llamado en los logs."""
+        if not self._api_key:
             raise PumaConfigError("El servicio PUMA no está configurado")
 
         # None = parámetro opcional ausente: no se manda (igual que el PHP).
         query = {k: str(v) for k, v in params.items() if v is not None}
         query["apikey"] = self._api_key
-        url = httpx.URL(self.url(servicio, ruta), params=query)
+        url = httpx.URL(base, params=query)
         visible = url_sin_apikey(url)
         logger.info("PUMA GET %s", visible)
 
@@ -264,6 +291,7 @@ def init_puma_client() -> PumaClient:
         base_url=settings.PUMA_BASE_URL,
         api_key=settings.PUMA_API_KEY,
         run_mode=settings.PUMA_RUN_MODE,
+        organismos_url=settings.PUMA_ORGANISMOS_URL,
         timeout=settings.PUMA_TIMEOUT,
         ca_bundle=settings.PUMA_CA_BUNDLE or None,
     )

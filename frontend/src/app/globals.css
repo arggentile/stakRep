@@ -4,36 +4,38 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    /* Estilo "moderno": fondo gris azulado suave, tarjetas blancas y acento índigo. */
+    --background: 225 25% 97%;
+    --foreground: 224 30% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 224 30% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    /* Azul institucional (= brand-600) */
-    --primary: 215 57% 32%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 45%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 89%;
-    --input: 214 32% 85%;
-    --ring: 215 57% 40%;
-    --radius: 0.5rem;
+    --popover-foreground: 224 30% 14%;
+    /* Índigo (= brand-600) */
+    --primary: 243 75% 59%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 30% 95%;
+    --secondary-foreground: 224 30% 14%;
+    --muted: 226 30% 95%;
+    --muted-foreground: 222 12% 46%;
+    --accent: 238 70% 96%;
+    --accent-foreground: 243 55% 45%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 225 22% 91%;
+    --input: 225 20% 86%;
+    --ring: 243 75% 59%;
+    --radius: 0.75rem;
 
-    --sidebar-background: 216 45% 16%;
-    --sidebar-foreground: 214 32% 88%;
-    --sidebar-primary: 0 0% 100%;
-    --sidebar-primary-foreground: 216 45% 16%;
-    --sidebar-accent: 216 38% 23%;
-    --sidebar-accent-foreground: 0 0% 100%;
-    --sidebar-border: 216 35% 24%;
-    --sidebar-ring: 213 70% 60%;
+    /* Menú lateral claro, separado del contenido por un borde. */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 222 15% 38%;
+    --sidebar-primary: 243 75% 59%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 238 70% 96%;
+    --sidebar-accent-foreground: 243 55% 45%;
+    --sidebar-border: 225 22% 91%;
+    --sidebar-ring: 243 75% 59%;
   }
 
   .dark {
@@ -43,7 +45,7 @@
     --card-foreground: 210 40% 98%;
     --popover: 222 40% 10%;
     --popover-foreground: 210 40% 98%;
-    --primary: 213 70% 60%;
+    --primary: 234 89% 74%;
     --primary-foreground: 222 47% 11%;
     --secondary: 217 33% 17%;
     --secondary-foreground: 210 40% 98%;
@@ -55,16 +57,16 @@
     --destructive-foreground: 210 40% 98%;
     --border: 217 33% 20%;
     --input: 217 33% 22%;
-    --ring: 213 70% 60%;
+    --ring: 234 89% 74%;
 
     --sidebar-background: 222 47% 9%;
     --sidebar-foreground: 214 32% 88%;
-    --sidebar-primary: 213 70% 60%;
+    --sidebar-primary: 234 89% 74%;
     --sidebar-primary-foreground: 222 47% 11%;
     --sidebar-accent: 217 33% 17%;
     --sidebar-accent-foreground: 210 40% 98%;
     --sidebar-border: 217 33% 17%;
-    --sidebar-ring: 213 70% 60%;
+    --sidebar-ring: 234 89% 74%;
   }
 }
 
@@ -80,5 +82,12 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply tracking-tight;
   }
 }

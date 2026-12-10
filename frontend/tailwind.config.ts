@@ -11,13 +11,13 @@ const config: Config = {
         serif: ["var(--font-serif)", "ui-serif", "Georgia", "serif"],
       },
       colors: {
-        // Azul institucional. Se mantiene la escala "brand" que usan las páginas existentes.
+        // Índigo (mismo tono que --primary). Escala "brand" que usan las páginas existentes.
         brand: {
-          50: "#eff4fa",
-          100: "#dbe6f3",
-          500: "#2f5d9c",
-          600: "#234a80",
-          700: "#1b3a66",
+          50: "#eef2ff",
+          100: "#e0e7ff",
+          500: "#6366f1",
+          600: "#4f46e5",
+          700: "#4338ca",
         },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -62,6 +62,9 @@ const config: Config = {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+      },
+      boxShadow: {
+        suave: "0 1px 2px rgb(16 24 40 / 0.04), 0 4px 16px -4px rgb(16 24 40 / 0.08)",
       },
       borderRadius: {
         lg: "var(--radius)",

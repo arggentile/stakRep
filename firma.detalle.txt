@@ -1,0 +1,45 @@
+Ya está portada a Python la lógica de syncfirma, con la pantalla para firmar en el front y todo documentado en firma.md. Pasan los 230 tests del backend, entre ellos 17 nuevos de firma, y el front compila sin errores de tipos. La migración 017_firma ya quedó aplicada en tu DB.
+
+Probé contra ONLYOFFICE real que la conversión de .docx a PDF funciona. No probé el circuito con el firmador de escritorio real ni hice clic por la pantalla: en los tests reemplacé el firmador con llamados HTTP armados a mano.
+
+Qué hace el módulo Yii2: el usuario elige documentos en la web y se arma una "carpeta" (sesión de firma) que se guarda en la caché de Yii y vence a las 24 h. Un firmador externo, una app de escritorio con el certificado del usuario, usa un JWT para bajar los PDF en base64, los firma en la PC y los sube. Después cierra la sesión y el token queda revocado. Cada llamado verifica que el usuario del token sea el dueño de la carpeta, que sea el último token emitido y que no esté revocado. Además tiene un límite de 10 pedidos por minuto por IP.
+
+Cómo lo implementé:
+- Qué se firma: escritos finalizados. El PDF se genera una sola vez a partir del .docx con ONLYOFFICE.
+- Dónde se guarda: la carpeta va en la base de datos en vez de la caché, porque la confirmación del firmador puede llegar a otro worker. El límite de pedidos usa una tabla de Postgres.
+- El escrito no se modifica (sigue siendo inmutable): el PDF original y los firmados se guardan aparte, cada firma es una fila nueva y en el historial del escrito queda un evento por cada paso.
+- Firmas sucesivas: si un escrito ya tiene una firma, la próxima vez se le manda al firmador el último PDF firmado, así las firmas se acumulan.
+- API del firmador (/sync-firma/*): mismas rutas y cuerpos que en Yii, para que el firmador existente funcione cambiando solo la URL. Acepta JSON o el formulario estilo PHP (Carpeta[pdfs][0][arch]). Hay dos diferencias que el firmador va a notar:
+  - El parámetro de entrada se llama escrito_ids en vez de legajo_acto_ids.
+  - Los errores vienen como {"detail": "..."}, no con el formato de Yii.
+- API para la web (/firma/*): lista de escritos con su estado de firma, crear carpeta, consultar su estado, generar un token nuevo (invalida el anterior), cancelar y bajar el PDF firmado.
+- Pantalla /firma: tabla con buscador y filtro (Todos / Sin firmar / Firmados / Esperando al firmador), casillas para elegir escritos y el botón "Firmar N escritos". Después se abre un diálogo con la carpeta, la URL y el token para copiar, que se actualiza cada 3 s hasta que el firmador termina. Hay otra pestaña con el historial de sesiones. Agregué la sección al menú lateral, a las migas y a Ctrl+K.
+
+Lo que no porté, a propósito (explicado en firma.md):
+- El modo de test que aceptaba JWT sin firma.
+- Los "tokens estáticos": ahora se rechazan siempre.
+- El CORS abierto a cualquier origen.
+- La transición de workflow del LegajoActo: acá no hay workflow. La respuesta mantiene el campo auto_transition con skipped: true para no romper al firmador.
+
+Dos cosas que tenés que definir vos:
+1. No verifico la firma criptográficamente. Solo controlo que lo que sube el firmador sea un PDF que contenga una firma (/ByteRange). Los datos del certificado se guardan tal como los manda el firmador en los headers, igual que hacía Yii. Validar la cadena de certificados exigiría agregar una librería como pyHanko.
+2. No sé cómo se abre tu firmador. El código Yii no incluye la parte que emitía el token y lanzaba la app de escritorio. Lo dejé configurable con FIRMA_CLIENTE_URL (p. ej. firmador://firmar?api={api}&carpeta={carpeta_id}&token={token}). Si está vacía, la pantalla muestra los datos para copiar. Revisá también FIRMA_API_URL: tiene que ser la URL del backend que se ve desde la PC del usuario, no backend:8000.
+
+Además agregué las variables FIRMA_* (todas opcionales) comentadas en backend/.env.example y una sección corta en CLAUDE.md.
+
+Archivos nuevos (en backend/ y frontend/src/, salvo firma.md, que está en la raíz):
+- firma.md
+- backend/app/firma/tokens.py
+- backend/app/firma/limite.py
+- backend/app/firma/service.py
+- backend/app/routers/sync_firma.py
+- backend/app/routers/firma.py
+- backend/migrations/versions/017_firma.py
+- backend/tests/test_firma.py
+- frontend/src/lib/firma.ts
+- frontend/src/app/firma/page.tsx
+- frontend/src/components/firma/carpeta-dialog.tsx
+
+Brewed for 10m 58s · done 8:41
+
+recap: Porté la firma de PDF de syncfirma a FastAPI y Next.js con la pantalla /firma, documentada en firma.md, y pasan los 230 tests. Lo próximo es que definas cómo se abre tu firmador de escritorio (FIRMA_CLIENTE_URL) y lo pruebes con un certificado real. (turn off recaps in /config)

@@ -1,10 +1,10 @@
-"""Modelos de base de datos. 5 tablas: User, Category, Post, Comment, Attachment."""
+"""Modelos de base de datos: blog, escritos, expedientes, firma y auditoría."""
 
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import DateTime, Index, Text
+from sqlalchemy import DateTime, Index, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -163,11 +163,23 @@ class MovimientoExpediente(SQLModel, table=True):
     id_escrito: int | None = Field(
         default=None, foreign_key="escrito.id", unique=True, index=True, ondelete="RESTRICT"
     )
+    # Copias de los datos del escrito (tipo, asunto) y destinatario como usuario del sistema.
+    # Se completan al crear el escrito desde el movimiento; NULL si no tiene escrito.
+    tipo_escrito: str | None = Field(default=None, max_length=20)
+    asunto: str | None = Field(default=None, max_length=200)
+    id_destinatario: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    # Secretaría = organismo de PUMA (sin FK local). La descripción es una copia para mostrarla
+    # sin consultar PUMA; se guarda junto con el id al elegirla en el autocompletar.
+    id_secretaria: uuid.UUID | None = Field(default=None, index=True)
+    secretaria: str | None = Field(default=None, sa_type=Text)
     updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
 
     expediente: Expediente | None = Relationship(back_populates="movimientos")
     estado: EstadoMovimiento | None = Relationship(back_populates="movimientos")
     escrito: Escrito | None = Relationship(back_populates="movimiento")
+    destinatario: Optional["User"] = Relationship()  # noqa: UP045
 
 
 class AuditEntry(SQLModel, table=True):
@@ -272,3 +284,86 @@ class CriterioActuacion(SQLModel, table=True):
     descripcion: str = Field(max_length=100, unique=True)
     created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
     updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+
+class CarpetaFirma(SQLModel, table=True):
+    """Sesión de firma (port de syncfirma `Carpeta`). En Yii vivía en caché; acá en la DB para
+    no depender de la memoria del proceso. El firmador externo la opera con un JWT propio."""
+
+    __tablename__ = "carpeta_firma"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
+    # pendiente | completada | cancelada | expirada (ver app.firma.service.ESTADOS)
+    estado: str = Field(default="pendiente", max_length=20)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
+    # SHA-256 del único JWT válido para la carpeta; al reemitir el token cambia y el viejo muere.
+    token_hash: str | None = Field(default=None, max_length=64)
+    token_jti: str | None = Field(default=None, max_length=64)
+    token_revocado: bool = Field(default=False)
+    # Certificado informado por el firmador (headers X-Certificate-*) al subir los firmados.
+    certificado_cn: str | None = Field(default=None, sa_type=Text)
+    certificado_serial: str | None = Field(default=None, max_length=200)
+    certificado_emisor: str | None = Field(default=None, sa_type=Text)
+    certificado_huella: str | None = Field(default=None, max_length=200)
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+    documentos: list["CarpetaFirmaDocumento"] = Relationship(
+        back_populates="carpeta", passive_deletes=True
+    )
+
+
+class CarpetaFirmaDocumento(SQLModel, table=True):
+    """Un escrito dentro de una carpeta de firma (los `documents` de la Carpeta de Yii)."""
+
+    __tablename__ = "carpeta_firma_documento"
+    __table_args__ = (
+        UniqueConstraint("carpeta_id", "escrito_id", name="uq_carpeta_firma_documento"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    carpeta_id: uuid.UUID = Field(foreign_key="carpeta_firma.id", index=True, ondelete="CASCADE")
+    escrito_id: int = Field(foreign_key="escrito.id", index=True, ondelete="CASCADE")
+    # pendiente | firmado | error
+    estado: str = Field(default="pendiente", max_length=20)
+    error: str | None = Field(default=None, sa_type=Text)
+    firmado_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+    carpeta: CarpetaFirma | None = Relationship(back_populates="documentos")
+    escrito: Escrito | None = Relationship()
+
+
+class FirmaEscrito(SQLModel, table=True):
+    """Un PDF firmado de un escrito. Cada firma sobre el PDF anterior agrega una fila (firmas
+    sucesivas); la de mayor id es la versión vigente. El escrito (fila y .docx) no se toca."""
+
+    __tablename__ = "firma_escrito"
+
+    id: int | None = Field(default=None, primary_key=True)
+    escrito_id: int = Field(foreign_key="escrito.id", index=True, ondelete="CASCADE")
+    carpeta_id: uuid.UUID | None = Field(
+        default=None, foreign_key="carpeta_firma.id", index=True, ondelete="SET NULL"
+    )
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    archivo: str = Field(max_length=255)  # nombre dentro de la carpeta del escrito
+    sha256: str = Field(max_length=64)
+    tamanio: int
+    certificado_cn: str | None = Field(default=None, sa_type=Text)
+    certificado_serial: str | None = Field(default=None, max_length=200)
+    certificado_emisor: str | None = Field(default=None, sa_type=Text)
+    certificado_huella: str | None = Field(default=None, max_length=200)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+
+class FirmaLimite(SQLModel, table=True):
+    """Ventana fija de rate limit del API del firmador (port de `RateLimitIdentity`).
+    Se escribe solo con un upsert de Core (ver app.firma.limite)."""
+
+    __tablename__ = "firma_limite"
+
+    clave: str = Field(primary_key=True, max_length=64)
+    ventana: datetime = Field(sa_type=DateTime(timezone=True))
+    cantidad: int = Field(default=0)

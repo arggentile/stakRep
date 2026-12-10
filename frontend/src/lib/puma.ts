@@ -63,7 +63,27 @@ export function pantallaArchivo(p: ParamsArchivoMovimiento, expedienteId?: numbe
   return `/puma/movimientos/${mov}/archivos/${arch}${qs ? `?${qs}` : ""}`
 }
 
+/** Organismo de PUMA (secretaría, juzgado...). La API trae más campos; usamos estos. */
+export interface OrganismoPuma {
+  id_organismo: string
+  descripcion: string
+}
+
+/** Busca organismos por descripción. Devuelve los ítems de `data.items`. */
+export async function buscarOrganismos(descripcion: string): Promise<OrganismoPuma[]> {
+  const q = new URLSearchParams({ descripcion })
+  const { datos } = await consultarPuma(`/puma/organismos?${q}`)
+  const items = (datos as { data?: { items?: unknown } } | null)?.data?.items
+  return Array.isArray(items)
+    ? items.filter(
+        (i): i is OrganismoPuma =>
+          typeof i?.id_organismo === "string" && typeof i?.descripcion === "string",
+      )
+    : []
+}
+
 export const pumaApi = {
   misExpedientes: (f: FiltrosMisExpedientes) => consultarPuma(rutaMisExpedientes(f)),
   archivoMovimiento: (p: ParamsArchivoMovimiento) => consultarPuma(rutaArchivoMovimiento(p)),
+  organismos: buscarOrganismos,
 }

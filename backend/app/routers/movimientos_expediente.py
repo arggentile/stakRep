@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlmodel import Session
@@ -47,9 +47,9 @@ def _errores_http() -> Iterator[None]:
 
 
 async def _datos_escrito(
-    tipo: str, asunto: str, destinatario: str, archivo: UploadFile | None
+    tipo: str, asunto: str, id_destinatario: int, archivo: UploadFile | None
 ) -> DatosEscrito:
-    datos = DatosEscrito(tipo=tipo, asunto=asunto, destinatario=destinatario)
+    datos = DatosEscrito(tipo=tipo, asunto=asunto, id_destinatario=id_destinatario)
     if archivo is not None and archivo.filename:
         datos.archivo_nombre = archivo.filename
         datos.archivo_ext = archivo.filename.rsplit(".", 1)[-1].lower()
@@ -65,8 +65,8 @@ def listar_movimientos(
     user: User = Depends(get_current_user),
     id_expediente: int | None = None,
     id_estado: UUID | None = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> list[dict[str, Any]]:
     movimientos = service.listar(
         session, id_expediente=id_expediente, id_estado=id_estado, limit=limit, offset=offset
@@ -95,9 +95,11 @@ async def crear_movimiento_con_escrito(
     id_estado: UUID = Form(...),
     descripcion: str = Form(...),
     fecha_creacion: datetime = Form(...),
+    id_secretaria: UUID | None = Form(None),
+    secretaria: str | None = Form(None),
     tipo: str = Form(...),
     asunto: str = Form(..., min_length=1, max_length=100),
-    destinatario: str = Form(..., min_length=1, max_length=100),
+    id_destinatario: int = Form(..., gt=0),
     archivo: UploadFile | None = File(None),
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
@@ -113,11 +115,13 @@ async def crear_movimiento_con_escrito(
             id_estado=id_estado,
             descripcion=descripcion,
             fecha_creacion=fecha_creacion,
+            id_secretaria=id_secretaria,
+            secretaria=secretaria,
         )
     except ValidationError as e:
         raise RequestValidationError(e.errors()) from e
 
-    escrito = await _datos_escrito(tipo, asunto, destinatario, archivo)
+    escrito = await _datos_escrito(tipo, asunto, id_destinatario, archivo)
     with _errores_http():
         movimiento = await service.crear_con_escrito(
             session, client, user, data.model_dump(), escrito
@@ -141,14 +145,14 @@ async def agregar_escrito(
     movimiento_id: UUID,
     tipo: str = Form(...),
     asunto: str = Form(..., min_length=1, max_length=100),
-    destinatario: str = Form(..., min_length=1, max_length=100),
+    id_destinatario: int = Form(..., gt=0),
     archivo: UploadFile | None = File(None),
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
     client: OnlyOfficeClient = Depends(get_client),
 ) -> dict[str, Any]:
     """Crea un escrito nuevo para un movimiento que todavía no tiene (multipart)."""
-    escrito = await _datos_escrito(tipo, asunto, destinatario, archivo)
+    escrito = await _datos_escrito(tipo, asunto, id_destinatario, archivo)
     with _errores_http():
         movimiento = service.buscar(session, movimiento_id)
         movimiento = await service.agregar_escrito(session, client, user, movimiento, escrito)

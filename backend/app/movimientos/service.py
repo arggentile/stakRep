@@ -33,7 +33,7 @@ class DatosEscrito:
 
     tipo: str
     asunto: str
-    destinatario: str
+    id_destinatario: int
     archivo_bytes: bytes | None = None
     archivo_ext: str | None = None
     archivo_nombre: str | None = None
@@ -63,8 +63,14 @@ def listar(
         .options(
             selectinload(MovimientoExpediente.estado),  # type: ignore[arg-type]
             selectinload(MovimientoExpediente.escrito),  # type: ignore[arg-type]
+            selectinload(MovimientoExpediente.destinatario),  # type: ignore[arg-type]
+            selectinload(MovimientoExpediente.expediente),  # type: ignore[arg-type]
         )
-        .order_by(MovimientoExpediente.fecha_creacion.desc())  # type: ignore[attr-defined]
+        # `id` desempata: con fechas iguales, la paginación por offset no repite ni saltea filas.
+        .order_by(
+            MovimientoExpediente.fecha_creacion.desc(),  # type: ignore[attr-defined]
+            MovimientoExpediente.id,
+        )
         .limit(limit)
         .offset(offset)
     )
@@ -92,10 +98,22 @@ def a_detalle(movimiento: MovimientoExpediente, user: User) -> dict[str, Any]:
             "propio": propio,
         }
     estado = movimiento.estado
+    destinatario = movimiento.destinatario
+    expediente = movimiento.expediente
     return {
         **movimiento.model_dump(),
         "estado": {"id": estado.id, "nombre": estado.nombre} if estado else None,
         "escrito": resumen_escrito,
+        "destinatario": {"id": destinatario.id, "name": destinatario.name}
+        if destinatario
+        else None,
+        "expediente": {
+            "id": expediente.id,
+            "numero_expediente": expediente.numero_expediente,
+            "caratula": expediente.caratula,
+        }
+        if expediente
+        else None,
     }
 
 
@@ -113,6 +131,8 @@ def _validar_referencias(
         raise NoEncontradoError("Expediente no encontrado")
     if "id_estado" in cambios and not session.get(EstadoMovimiento, cambios["id_estado"]):
         raise NoEncontradoError("Estado no encontrado")
+    if cambios.get("id_destinatario") is not None:
+        _buscar_destinatario(session, cambios["id_destinatario"])
 
     id_escrito = cambios.get("id_escrito")
     if id_escrito is None:
@@ -127,6 +147,26 @@ def _validar_referencias(
     if session.exec(stmt).first() is not None:
         raise ConflictoError(ESCRITO_EN_USO)
     return escrito
+
+
+def _buscar_destinatario(session: Session, id_destinatario: int) -> User:
+    destinatario = session.get(User, id_destinatario)
+    if destinatario is None:
+        raise NoEncontradoError("Destinatario no encontrado")
+    return destinatario
+
+
+def _copiar_datos_escrito(cambios: dict[str, Any], escrito: Escrito | None) -> None:
+    """Al vincular un escrito existente, completa tipo y asunto que no vinieron (o son null).
+
+    El destinatario no: en el escrito es texto libre, en el movimiento es un usuario.
+    """
+    if escrito is None:
+        return
+    if cambios.get("tipo_escrito") is None:
+        cambios["tipo_escrito"] = escrito.tipo
+    if cambios.get("asunto") is None:
+        cambios["asunto"] = escrito.asunto
 
 
 def _commit(session: Session) -> None:
@@ -152,6 +192,7 @@ def _evento_vinculo(session: Session, escrito: Escrito, movimiento: MovimientoEx
 
 def crear(session: Session, user: User, datos: dict[str, Any]) -> MovimientoExpediente:
     escrito = _validar_referencias(session, user, datos)
+    _copiar_datos_escrito(datos, escrito)
     movimiento = MovimientoExpediente(**datos)
     session.add(movimiento)
     _commit(session)
@@ -165,6 +206,8 @@ def actualizar(
     session: Session, user: User, movimiento: MovimientoExpediente, cambios: dict[str, Any]
 ) -> MovimientoExpediente:
     nuevo_escrito = _validar_referencias(session, user, cambios, excluir_id=movimiento.id)
+    if nuevo_escrito is not None and nuevo_escrito.id != movimiento.id_escrito:
+        _copiar_datos_escrito(cambios, nuevo_escrito)
     escrito_anterior = movimiento.escrito if "id_escrito" in cambios else None
 
     for k, v in cambios.items():
@@ -204,13 +247,15 @@ def borrar(session: Session, movimiento: MovimientoExpediente) -> None:
 async def _crear_escrito(
     session: Session, client: OnlyOfficeClient, user: User, datos: DatosEscrito
 ) -> Escrito:
+    """Crea el escrito. En el escrito (y en la plantilla) el destinatario es el nombre."""
+    destinatario = _buscar_destinatario(session, datos.id_destinatario)
     return await escritos_service.crear_escrito(
         session,
         client,
         autor=user,
         tipo=datos.tipo,
         asunto=datos.asunto,
-        destinatario=datos.destinatario,
+        destinatario=destinatario.name,
         archivo_bytes=datos.archivo_bytes,
         archivo_ext=datos.archivo_ext,
         archivo_nombre=datos.archivo_nombre,
@@ -221,9 +266,13 @@ async def _vincular_o_descartar(
     session: Session,
     escrito: Escrito,
     movimiento: MovimientoExpediente,
+    datos: DatosEscrito,
 ) -> MovimientoExpediente:
     """Guarda el movimiento con el escrito recién creado; si falla, borra el escrito."""
     movimiento.id_escrito = escrito.id
+    movimiento.tipo_escrito = datos.tipo
+    movimiento.asunto = datos.asunto
+    movimiento.id_destinatario = datos.id_destinatario
     movimiento.updated_at = utcnow()
     session.add(movimiento)
     try:
@@ -248,10 +297,15 @@ async def crear_con_escrito(
 
     Primero se valida todo lo del movimiento, así un error de datos no deja un escrito huérfano.
     """
-    datos = {k: v for k, v in datos.items() if k != "id_escrito"}
+    # Los datos del escrito salen de `escrito`, no de `datos`.
+    datos = {
+        k: v
+        for k, v in datos.items()
+        if k not in ("id_escrito", "tipo_escrito", "asunto", "id_destinatario")
+    }
     _validar_referencias(session, user, datos)
     nuevo = await _crear_escrito(session, client, user, escrito)  # ValueError si datos inválidos
-    return await _vincular_o_descartar(session, nuevo, MovimientoExpediente(**datos))
+    return await _vincular_o_descartar(session, nuevo, MovimientoExpediente(**datos), escrito)
 
 
 async def agregar_escrito(
@@ -265,4 +319,4 @@ async def agregar_escrito(
     if movimiento.id_escrito is not None:
         raise ConflictoError("El movimiento ya tiene un escrito")
     nuevo = await _crear_escrito(session, client, user, escrito)
-    return await _vincular_o_descartar(session, nuevo, movimiento)
+    return await _vincular_o_descartar(session, nuevo, movimiento, escrito)
