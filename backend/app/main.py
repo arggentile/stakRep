@@ -18,6 +18,7 @@ from app.routers import (
     categories,
     comments,
     criterios_actuacion,
+    dictamenes,
     escritos,
     estados_movimiento,
     expedientes,
@@ -81,6 +82,7 @@ app.include_router(onlyoffice_webhook.router)
 app.include_router(puma.router)
 app.include_router(tematicas.router)
 app.include_router(criterios_actuacion.router)
+app.include_router(dictamenes.router)
 app.include_router(usuarios.router)
 app.include_router(auditoria.router)
 app.include_router(firma.router)

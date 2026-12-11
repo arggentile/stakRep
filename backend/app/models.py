@@ -108,6 +108,12 @@ class Escrito(SQLModel, table=True):
         passive_deletes="all",
         sa_relationship_kwargs={"uselist": False},
     )
+    # Igual que movimiento: la FK (ON DELETE RESTRICT) impide borrar un escrito con dictamen.
+    dictamen: Optional["Dictamen"] = Relationship(  # noqa: UP045
+        back_populates="escrito",
+        passive_deletes="all",
+        sa_relationship_kwargs={"uselist": False},
+    )
 
 
 class EscritoEvento(SQLModel, table=True):
@@ -367,3 +373,18 @@ class FirmaLimite(SQLModel, table=True):
     clave: str = Field(primary_key=True, max_length=64)
     ventana: datetime = Field(sa_type=DateTime(timezone=True))
     cantidad: int = Field(default=0)
+
+
+class Dictamen(SQLModel, table=True):
+    """Número de dictamen (nro/año) asignado a un escrito finalizado. Uno a uno con Escrito."""
+
+    __table_args__ = (UniqueConstraint("anio", "nro_dictamen", name="uq_dictamen_anio_nro"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    anio: int
+    nro_dictamen: int
+    id_escrito: int = Field(foreign_key="escrito.id", unique=True, index=True, ondelete="RESTRICT")
+    created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+    escrito: Escrito | None = Relationship(back_populates="dictamen")

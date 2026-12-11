@@ -310,3 +310,36 @@ class CriterioActuacionOut(CriterioActuacionBase):
 class CriterioActuacionSummary(BaseModel):
     id: int
     descripcion: str
+
+
+# ---------- Dictámenes ----------
+AnioDictamen = Annotated[int, Field(ge=1900, le=2100)]
+NroDictamen = Annotated[int, Field(gt=0)]
+
+
+class DictamenBase(BaseModel):
+    anio: AnioDictamen
+    nro_dictamen: NroDictamen
+
+
+class DictamenCreate(DictamenBase):
+    id_escrito: int = Field(gt=0)
+
+
+class DictamenUpdate(BaseModel):
+    anio: AnioDictamen | None = None
+    nro_dictamen: NroDictamen | None = None
+    id_escrito: int | None = Field(default=None, gt=0)
+
+
+class DictamenOut(DictamenBase):
+    id: int
+    id_escrito: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class DictamenSummary(BaseModel):
+    id: int
+    anio: int
+    nro_dictamen: int
