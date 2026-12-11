@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useMemo, useState } from "react"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Download, FileSignature, Loader2, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
@@ -11,25 +11,34 @@ import {
   firmaApi,
   type CarpetaFirma,
   type EscritoFirma,
+  type FiltroFirma,
   type TokenFirma,
 } from "@/lib/firma"
+import { useDebounced } from "@/lib/use-debounced"
 import { useRequireAuth } from "@/lib/use-require-auth"
 import { formatDateTime } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label, Select } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ColumnaOrdenable, DataTable } from "@/components/data-table"
+import {
+  CampoBusqueda,
+  ColumnaOrdenable,
+  DataTable,
+  Paginacion,
+  paginasDe,
+} from "@/components/data-table"
 import { BadgeCarpeta, CarpetaDialog } from "@/components/firma/carpeta-dialog"
 
-type Filtro = "todos" | "sin-firma" | "firmados" | "en-carpeta"
-
-const FILTROS: Record<Filtro, { titulo: string; pasa: (e: EscritoFirma) => boolean }> = {
-  todos: { titulo: "Todos", pasa: () => true },
-  "sin-firma": { titulo: "Sin firmar", pasa: (e) => e.firmas === 0 },
-  firmados: { titulo: "Firmados", pasa: (e) => e.firmas > 0 },
-  "en-carpeta": { titulo: "Esperando al firmador", pasa: (e) => e.carpeta_pendiente != null },
+// El filtro y la búsqueda los aplica el servidor (`GET /firma/escritos`).
+const FILTROS: Record<FiltroFirma, string> = {
+  todos: "Todos",
+  "sin-firma": "Sin firmar",
+  firmados: "Firmados",
+  "en-carpeta": "Esperando al firmador",
 }
+
+const PAGE_SIZE = 15
 
 const sinDato = <span className="text-muted-foreground">—</span>
 
@@ -42,25 +51,40 @@ function descargar(id: number, original = false) {
 export default function FirmaPage() {
   const token = useRequireAuth()
   const qc = useQueryClient()
-  const [filtro, setFiltro] = useState<Filtro>("todos")
+  const [filtro, setFiltro] = useState<FiltroFirma>("todos")
+  const [busqueda, setBusqueda] = useState("")
+  const q = useDebounced(busqueda.trim())
+  const [page, setPage] = useState(0)
+  const [pageCarpetas, setPageCarpetas] = useState(0)
   const [elegidos, setElegidos] = useState<Set<number>>(new Set())
   const [abierta, setAbierta] = useState<{ id: string; token: TokenFirma | null } | null>(null)
 
-  const { data: escritos, isLoading } = useQuery({
-    queryKey: ["firma-escritos"],
-    queryFn: firmaApi.escritos,
+  const escritos = useQuery({
+    queryKey: ["firma-escritos", page, filtro, q],
+    queryFn: () =>
+      firmaApi.escritos({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, filtro, q }),
     enabled: !!token,
+    placeholderData: keepPreviousData,
   })
-  const { data: carpetas, isLoading: cargandoCarpetas } = useQuery({
-    queryKey: ["firma-carpetas"],
-    queryFn: firmaApi.carpetas,
+  const carpetas = useQuery({
+    queryKey: ["firma-carpetas", pageCarpetas],
+    queryFn: () => firmaApi.carpetas({ limit: PAGE_SIZE, offset: pageCarpetas * PAGE_SIZE }),
     enabled: !!token,
+    placeholderData: keepPreviousData,
   })
+  const pagEscritos = paginasDe(page, escritos.data?.total, PAGE_SIZE)
+  const pagCarpetas = paginasDe(pageCarpetas, carpetas.data?.total, PAGE_SIZE)
 
-  const visibles = useMemo(
-    () => (escritos ?? []).filter(FILTROS[filtro].pasa),
-    [escritos, filtro],
-  )
+  // Si la página quedó fuera de rango (p. ej. tras firmar con el filtro "Sin firmar"), volver a la
+  // última que existe.
+  useEffect(() => {
+    const { data, isPlaceholderData } = escritos
+    if (data && !isPlaceholderData && page > 0 && page >= pagEscritos.paginas)
+      setPage(Math.max(pagEscritos.paginas - 1, 0))
+  }, [escritos, page, pagEscritos.paginas])
+
+  const visibles = escritos.data?.items ?? []
+  // La selección sobrevive a los cambios de página; "elegir todos" aplica a la página actual.
   // Solo se pueden elegir los que no están ya en una carpeta pendiente.
   const elegibles = visibles.filter((e) => e.carpeta_pendiente == null)
   const todosElegidos = elegibles.length > 0 && elegibles.every((e) => elegidos.has(e.id))
@@ -296,15 +320,26 @@ export default function FirmaPage() {
               <Select
                 id="filtro-firma"
                 value={filtro}
-                onChange={(e) => setFiltro(e.target.value as Filtro)}
+                onChange={(e) => {
+                  setFiltro(e.target.value as FiltroFirma)
+                  setPage(0)
+                }}
               >
-                {Object.entries(FILTROS).map(([clave, f]) => (
+                {Object.entries(FILTROS).map(([clave, titulo]) => (
                   <option key={clave} value={clave}>
-                    {f.titulo}
+                    {titulo}
                   </option>
                 ))}
               </Select>
             </div>
+            <CampoBusqueda
+              value={busqueda}
+              onChange={(v) => {
+                setBusqueda(v)
+                setPage(0)
+              }}
+              placeholder="Buscar por referencia, asunto, destinatario o firmante…"
+            />
             {elegidos.size > 0 && (
               <p className="pb-2 text-sm text-muted-foreground">
                 {elegidos.size} elegido{elegidos.size === 1 ? "" : "s"} ·{" "}
@@ -319,7 +354,7 @@ export default function FirmaPage() {
             )}
           </div>
 
-          {!isLoading && escritos?.length === 0 ? (
+          {!escritos.isLoading && escritos.data?.total === 0 && filtro === "todos" && !q ? (
             <div className="rounded-lg border border-dashed p-10 text-center">
               <ShieldCheck className="mx-auto mb-2 size-8 text-muted-foreground" />
               <p className="text-muted-foreground">
@@ -330,25 +365,48 @@ export default function FirmaPage() {
               </Button>
             </div>
           ) : (
-            <DataTable
-              columns={columnas}
-              data={visibles}
-              cargando={isLoading}
-              buscador="Buscar por referencia, asunto, destinatario o firmante…"
-              porPagina={15}
-              vacio="Ningún escrito coincide con el filtro."
-            />
+            <>
+              <DataTable
+                columns={columnas}
+                data={escritos.data?.items}
+                cargando={escritos.isLoading}
+                actualizando={escritos.isPlaceholderData}
+                vacio="Ningún escrito coincide con el filtro."
+              />
+              {pagEscritos.paginas > 1 && (
+                <Paginacion
+                  pagina={page + 1}
+                  total={pagEscritos.paginas}
+                  hayAnterior={page > 0}
+                  hayMas={pagEscritos.hayMas}
+                  cargando={escritos.isPlaceholderData}
+                  onAnterior={() => setPage((p) => p - 1)}
+                  onSiguiente={() => setPage((p) => p + 1)}
+                />
+              )}
+            </>
           )}
         </TabsContent>
 
-        <TabsContent value="carpetas">
+        <TabsContent value="carpetas" className="space-y-3">
           <DataTable
             columns={columnasCarpetas}
-            data={carpetas}
-            cargando={cargandoCarpetas}
-            porPagina={15}
+            data={carpetas.data?.items}
+            cargando={carpetas.isLoading}
+            actualizando={carpetas.isPlaceholderData}
             vacio="Todavía no hubo sesiones de firma."
           />
+          {pagCarpetas.paginas > 1 && (
+            <Paginacion
+              pagina={pageCarpetas + 1}
+              total={pagCarpetas.paginas}
+              hayAnterior={pageCarpetas > 0}
+              hayMas={pagCarpetas.hayMas}
+              cargando={carpetas.isPlaceholderData}
+              onAnterior={() => setPageCarpetas((p) => p - 1)}
+              onSiguiente={() => setPageCarpetas((p) => p + 1)}
+            />
+          )}
         </TabsContent>
       </Tabs>
 

@@ -10,7 +10,17 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlmodel import Session
@@ -21,6 +31,7 @@ from app.models import User
 from app.movimientos import service
 from app.movimientos.service import ConflictoError, DatosEscrito, NoEncontradoError
 from app.onlyoffice.client import OnlyOfficeClient, get_client
+from app.paginacion import paginar
 from app.schemas import (
     MovimientoExpedienteCreate,
     MovimientoExpedienteDetalleOut,
@@ -61,6 +72,7 @@ async def _datos_escrito(
 
 @router.get("", response_model=list[MovimientoExpedienteDetalleOut])
 def listar_movimientos(
+    response: Response,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
     id_expediente: int | None = None,
@@ -68,9 +80,9 @@ def listar_movimientos(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
 ) -> list[dict[str, Any]]:
-    movimientos = service.listar(
-        session, id_expediente=id_expediente, id_estado=id_estado, limit=limit, offset=offset
-    )
+    """Movimientos filtrados, del más reciente al más viejo. El total va en `X-Total-Count`."""
+    stmt = service.consulta(id_expediente=id_expediente, id_estado=id_estado)
+    movimientos = paginar(session, stmt, response, limit=limit, offset=offset)
     return [service.a_detalle(m, user) for m in movimientos]
 
 

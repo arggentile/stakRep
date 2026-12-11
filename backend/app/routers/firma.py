@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func
-from sqlmodel import Session, col, select
+from sqlalchemy import exists, func
+from sqlmodel import Session, col, or_, select
 
 from app.auth import get_current_user
 from app.config import settings
@@ -31,6 +31,7 @@ from app.models import (
     utcnow,
 )
 from app.onlyoffice.client import OnlyOfficeClient, get_client
+from app.paginacion import paginar
 
 router = APIRouter(prefix="/firma", tags=["firma"])
 
@@ -158,17 +159,54 @@ def _escrito_propio(session: Session, id: int, user: User) -> Escrito:
 # ---------- escritos ----------
 
 
+FiltroFirma = Literal["todos", "sin-firma", "firmados", "en-carpeta"]
+
+
 @router.get("/escritos", response_model=list[EscritoFirmaOut])
 def listar_escritos(
+    response: Response,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
+    filtro: FiltroFirma = "todos",
+    q: str | None = Query(None, max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> list[EscritoFirmaOut]:
-    """Escritos finalizados del usuario con el resumen de sus firmas."""
-    escritos = session.exec(
+    """Escritos finalizados del usuario con el resumen de sus firmas, paginados (total en
+    `X-Total-Count`). `q` busca en referencia, asunto, tipo, destinatario y firmante."""
+    firmado = exists().where(FirmaEscrito.escrito_id == Escrito.id)
+    en_carpeta = exists().where(
+        CarpetaFirmaDocumento.escrito_id == Escrito.id,
+        CarpetaFirmaDocumento.carpeta_id == CarpetaFirma.id,
+        CarpetaFirma.estado == service.PENDIENTE,
+        CarpetaFirma.expires_at > utcnow(),
+    )
+    stmt = (
         select(Escrito)
         .where(Escrito.user_id == user.id, Escrito.estado == "finalizado")
-        .order_by(col(Escrito.finalizado_at).desc())
-    ).all()
+        .order_by(col(Escrito.finalizado_at).desc(), col(Escrito.id).desc())
+    )
+    if filtro == "sin-firma":
+        stmt = stmt.where(~firmado)
+    elif filtro == "firmados":
+        stmt = stmt.where(firmado)
+    elif filtro == "en-carpeta":
+        stmt = stmt.where(en_carpeta)
+    if q and q.strip():
+        patron = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                col(Escrito.referencia).ilike(patron),
+                col(Escrito.asunto).ilike(patron),
+                col(Escrito.tipo).ilike(patron),
+                col(Escrito.destinatario).ilike(patron),
+                exists().where(
+                    FirmaEscrito.escrito_id == Escrito.id,
+                    col(FirmaEscrito.certificado_cn).ilike(patron),
+                ),
+            )
+        )
+    escritos = paginar(session, stmt, response, limit=limit, offset=offset)
     ids = [e.id for e in escritos]
     if not ids:
         return []
@@ -256,10 +294,17 @@ def descargar_pdf(
 
 @router.get("/carpetas", response_model=list[CarpetaOut])
 def listar_carpetas(
+    response: Response,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> list[CarpetaOut]:
-    return [_carpeta_out(session, c) for c in service.carpetas_de(session, user)]
+    """Carpetas del usuario, de la más nueva a la más vieja. El total va en `X-Total-Count`."""
+    carpetas = paginar(
+        session, service.consulta_carpetas(user), response, limit=limit, offset=offset
+    )
+    return [_carpeta_out(session, service.actualizar_vencimiento(session, c)) for c in carpetas]
 
 
 @router.post("/carpetas", response_model=CarpetaCreadaOut, status_code=201)

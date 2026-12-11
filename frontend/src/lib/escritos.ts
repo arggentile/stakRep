@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiDelete } from "@/lib/api"
+import { apiGet, apiGetPagina, apiPost, apiDelete } from "@/lib/api"
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
@@ -48,7 +48,13 @@ export interface EditorConfig {
 export const escritosApi = {
   tipos: () => apiGet<TipoEscrito[]>("/escritos/tipos"),
 
-  listar: () => apiGet<Escrito[]>("/escritos"),
+  /** Escritos propios, del más reciente al más viejo. `q` busca en referencia, asunto, tipo y
+   * destinatario. */
+  listar(params: { limit: number; offset: number; q?: string }) {
+    const p = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) })
+    if (params.q?.trim()) p.set("q", params.q.trim())
+    return apiGetPagina<Escrito>(`/escritos?${p}`)
+  },
 
   obtener: (id: number) => apiGet<EscritoDetail>(`/escritos/${id}`),
 

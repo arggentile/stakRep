@@ -128,6 +128,7 @@ def test_listar_movimientos_paginado(
         r = client.get(
             URL, params={"id_estado": estado_id, "limit": 2, "offset": offset}, headers=auth_headers
         )
+        assert r.headers["X-Total-Count"] == "3"
         vistos += [m["id"] for m in r.json()]
     # Misma fecha en los tres: el desempate por id evita repetidos o salteados.
     assert sorted(vistos) == sorted(ids)

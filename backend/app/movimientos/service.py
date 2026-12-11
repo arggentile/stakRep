@@ -11,7 +11,9 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
+from sqlmodel.sql.expression import SelectOfScalar
 
+from app import adjuntos
 from app.models import Escrito, EstadoMovimiento, Expediente, MovimientoExpediente, User, utcnow
 from app.onlyoffice import service as escritos_service
 from app.onlyoffice.client import OnlyOfficeClient
@@ -49,14 +51,10 @@ def buscar(session: Session, movimiento_id: UUID) -> MovimientoExpediente:
     return movimiento
 
 
-def listar(
-    session: Session,
-    *,
-    id_expediente: int | None = None,
-    id_estado: UUID | None = None,
-    limit: int = 50,
-    offset: int = 0,
-) -> list[MovimientoExpediente]:
+def consulta(
+    *, id_expediente: int | None = None, id_estado: UUID | None = None
+) -> SelectOfScalar[MovimientoExpediente]:
+    """Movimientos filtrados, del más reciente al más viejo (sin paginar)."""
     stmt = (
         select(MovimientoExpediente)
         # estado y escrito van en la respuesta: se cargan en una consulta aparte cada uno.
@@ -71,14 +69,12 @@ def listar(
             MovimientoExpediente.fecha_creacion.desc(),  # type: ignore[attr-defined]
             MovimientoExpediente.id,
         )
-        .limit(limit)
-        .offset(offset)
     )
     if id_expediente is not None:
         stmt = stmt.where(MovimientoExpediente.id_expediente == id_expediente)
     if id_estado is not None:
         stmt = stmt.where(MovimientoExpediente.id_estado == id_estado)
-    return list(session.exec(stmt).all())
+    return stmt
 
 
 def a_detalle(movimiento: MovimientoExpediente, user: User) -> dict[str, Any]:
@@ -234,8 +230,10 @@ def borrar(session: Session, movimiento: MovimientoExpediente) -> None:
     """Borra el movimiento. El escrito vinculado (si hay) queda, con el desvínculo en su log."""
     escrito = movimiento.escrito
     id_expediente = movimiento.id_expediente
+    rutas = adjuntos.borrar(session, adjuntos.de_movimiento(session, movimiento.id))
     session.delete(movimiento)
     session.commit()
+    adjuntos.borrar_archivos(rutas)
     if escrito is not None:
         escritos_service.registrar_evento(
             session,

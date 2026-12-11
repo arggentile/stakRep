@@ -1,3 +1,5 @@
+import { useAuth } from "@/stores/auth"
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
 /** URL base del backend (la que usa el navegador). */
@@ -18,7 +20,16 @@ function getToken(): string | null {
   return localStorage.getItem("token")
 }
 
+/** Sesión vencida o inválida (p. ej. el JWT expiró): se borra el token y se va al login. Si no,
+ * el token viejo sigue en localStorage y todas las pantallas fallan con "No autenticado". */
+function sesionVencida() {
+  if (typeof window === "undefined") return
+  useAuth.getState().logout()
+  if (window.location.pathname !== "/login") window.location.assign("/login")
+}
+
 async function handle(r: Response) {
+  if (r.status === 401 && getToken()) sesionVencida()
   if (!r.ok) {
     let msg = `Error ${r.status}`
     try {
@@ -41,6 +52,20 @@ function authHeaders(): Record<string, string> {
 export async function apiGet<T>(path: string): Promise<T> {
   const r = await fetch(`${API}${path}`, { headers: authHeaders() })
   return handle(r) as Promise<T>
+}
+
+/** Una página de un listado paginado del servidor (`limit`/`offset`). */
+export interface Pagina<T> {
+  items: T[]
+  /** Total de filas con los filtros aplicados (header `X-Total-Count`). */
+  total: number
+}
+
+/** GET de un listado paginado: el cuerpo son las filas y el total viene en `X-Total-Count`. */
+export async function apiGetPagina<T>(path: string): Promise<Pagina<T>> {
+  const { data, headers } = await apiGetConHeaders<T[]>(path)
+  const total = headers.get("X-Total-Count")
+  return { items: data, total: total === null ? data.length : Number(total) }
 }
 
 /** Como apiGet, pero devuelve también los headers de la respuesta. */
@@ -93,8 +118,11 @@ export async function apiUpload<T>(path: string, file: File): Promise<T> {
   return handle(r) as Promise<T>
 }
 
-export function downloadUrl(attachmentId: number): string {
-  return `${API}/attachments/${attachmentId}/download`
+/** GET autenticado que devuelve el cuerpo como Blob (descargas). */
+export async function apiBlob(path: string): Promise<Blob> {
+  const r = await fetch(`${API}${path}`, { headers: authHeaders() })
+  if (!r.ok) await handle(r)
+  return r.blob()
 }
 
 // Tipos

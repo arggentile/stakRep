@@ -14,7 +14,8 @@ from app.db import get_session
 from app.models import User
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+# tokenUrl es a donde manda el formulario el botón "Authorize" de Swagger (/docs).
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token", auto_error=False)
 
 
 def hash_password(password: str) -> str:

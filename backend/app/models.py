@@ -30,7 +30,8 @@ class User(SQLModel, table=True):
 
 
 class Attachment(SQLModel, table=True):
-    """Archivo subido, suelto: se vinculará a expedientes y movimientos con tablas intermedias."""
+    """Archivo subido. Se vincula a expedientes y movimientos con `ExpedienteAdjunto` y
+    `MovimientoAdjunto` (ver app/adjuntos.py)."""
 
     id: int | None = Field(default=None, primary_key=True)
     filename: str = Field(max_length=255)  # nombre original
@@ -346,3 +347,23 @@ class Dictamen(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
 
     escrito: Escrito | None = Relationship(back_populates="dictamen")
+
+
+class ExpedienteAdjunto(SQLModel, table=True):
+    """Vincula un adjunto a un expediente. Un adjunto es de un solo expediente o movimiento."""
+
+    __tablename__ = "expediente_adjunto"
+
+    id_attachment: int = Field(foreign_key="attachment.id", primary_key=True, ondelete="CASCADE")
+    id_expediente: int = Field(foreign_key="expediente.id", index=True, ondelete="CASCADE")
+
+
+class MovimientoAdjunto(SQLModel, table=True):
+    """Vincula un adjunto a un movimiento de expediente."""
+
+    __tablename__ = "movimiento_adjunto"
+
+    id_attachment: int = Field(foreign_key="attachment.id", primary_key=True, ondelete="CASCADE")
+    id_movimiento: uuid.UUID = Field(
+        foreign_key="movimientoexpediente.id", index=True, ondelete="CASCADE"
+    )

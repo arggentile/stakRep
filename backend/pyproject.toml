@@ -1,7 +1,7 @@
 [project]
 name = "blog-backend"
 version = "0.1.0"
-description = "Mini blog API con FastAPI, SQLModel y JWT"
+description = "Choique Secetarias"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",

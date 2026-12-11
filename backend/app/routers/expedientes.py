@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
+from app import adjuntos
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import Expediente, User, utcnow
@@ -218,5 +219,10 @@ def borrar_expediente(
     _user: User = Depends(get_current_user),
 ) -> None:
     expediente = _buscar(session, expediente_id)
+    # Los vínculos caen por CASCADE; los adjuntos (filas y archivos) se borran acá.
+    rutas = adjuntos.borrar(
+        session, adjuntos.de_expediente_y_sus_movimientos(session, expediente_id)
+    )
     session.delete(expediente)
     session.commit()
+    adjuntos.borrar_archivos(rutas)

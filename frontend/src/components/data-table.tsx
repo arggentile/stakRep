@@ -80,18 +80,14 @@ export function DataTable<T>({
     <div className={cn("space-y-3", className)}>
       {buscador && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={filtro}
-              onChange={(e) => {
-                setFiltro(e.target.value)
-                table.setPageIndex(0)
-              }}
-              placeholder={buscador}
-              className="pl-8"
-            />
-          </div>
+          <CampoBusqueda
+            value={filtro}
+            onChange={(v) => {
+              setFiltro(v)
+              table.setPageIndex(0)
+            }}
+            placeholder={buscador}
+          />
           {data && (
             <p className="text-sm text-muted-foreground">
               {filtro.trim() ? `${totalFiltradas} de ${data.length}` : data.length} resultados
@@ -167,6 +163,38 @@ export function DataTable<T>({
       )}
     </div>
   )
+}
+
+/** Input de búsqueda con lupa. Lo usa el buscador local de `DataTable` y las pantallas que
+ * buscan en el servidor (con `useDebounced`). */
+export function CampoBusqueda({
+  value,
+  onChange,
+  placeholder,
+  className,
+}: {
+  value: string
+  onChange: (valor: string) => void
+  placeholder?: string
+  className?: string
+}) {
+  return (
+    <div className={cn("relative w-full max-w-sm", className)}>
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pl-8"
+      />
+    </div>
+  )
+}
+
+/** Página del servidor: total de páginas y si hay siguiente, a partir del total de filas. */
+export function paginasDe(pagina: number, total: number | undefined, porPagina: number) {
+  const paginas = total ? Math.ceil(total / porPagina) : 0
+  return { paginas, hayMas: pagina + 1 < paginas }
 }
 
 /** Indicador centrado sobre la tabla mientras llegan los datos nuevos. */

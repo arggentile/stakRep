@@ -5,16 +5,27 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, col, or_, select
 
 from app.auth import get_current_user
 from app.db import get_session
 from app.models import Escrito, EscritoEvento, User
 from app.onlyoffice import service, templates
 from app.onlyoffice.client import OnlyOfficeClient, get_client
+from app.paginacion import paginar
 
 router = APIRouter(prefix="/escritos", tags=["escritos"])
 
@@ -94,11 +105,32 @@ def listar_tipos() -> list[TipoOut]:
 
 @router.get("", response_model=list[EscritoListOut])
 def listar(
+    response: Response,
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
+    q: str | None = Query(None, max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
 ) -> list[Escrito]:
-    stmt = select(Escrito).where(Escrito.user_id == user.id).order_by(Escrito.updated_at.desc())  # type: ignore[attr-defined]
-    return list(session.exec(stmt).all())
+    """Escritos del usuario, del más reciente al más viejo. `q` busca en referencia, asunto,
+    tipo y destinatario. El total va en `X-Total-Count`."""
+    stmt = (
+        select(Escrito)
+        .where(Escrito.user_id == user.id)
+        # `id` desempata: con fechas iguales, el offset no repite ni saltea filas.
+        .order_by(col(Escrito.updated_at).desc(), col(Escrito.id).desc())
+    )
+    if q and q.strip():
+        patron = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                col(Escrito.referencia).ilike(patron),
+                col(Escrito.asunto).ilike(patron),
+                col(Escrito.tipo).ilike(patron),
+                col(Escrito.destinatario).ilike(patron),
+            )
+        )
+    return paginar(session, stmt, response, limit=limit, offset=offset)
 
 
 @router.post("", response_model=EscritoDetailOut, status_code=status.HTTP_201_CREATED)

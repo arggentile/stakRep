@@ -4,9 +4,11 @@
  * El navegador solo arma la carpeta y consulta su estado: la firma la hace el firmador externo
  * con el token de la carpeta, hablando directo con `/sync-firma/*`.
  */
-import { API_URL, apiGet, apiPost } from "@/lib/api"
+import { API_URL, apiGet, apiGetPagina, apiPost } from "@/lib/api"
 
 export type EstadoCarpeta = "pendiente" | "completada" | "cancelada" | "expirada"
+/** Filtro del listado de escritos para firmar (`filtro` de `GET /firma/escritos`). */
+export type FiltroFirma = "todos" | "sin-firma" | "firmados" | "en-carpeta"
 export type EstadoDocumento = "pendiente" | "firmado" | "error"
 
 export interface EscritoFirma {
@@ -80,11 +82,18 @@ function getToken(): string | null {
 }
 
 export const firmaApi = {
-  escritos: () => apiGet<EscritoFirma[]>("/firma/escritos"),
+  /** Escritos finalizados, paginados. `q` busca también por firmante. */
+  escritos(params: { limit: number; offset: number; filtro?: FiltroFirma; q?: string }) {
+    const p = new URLSearchParams({ limit: String(params.limit), offset: String(params.offset) })
+    if (params.filtro && params.filtro !== "todos") p.set("filtro", params.filtro)
+    if (params.q?.trim()) p.set("q", params.q.trim())
+    return apiGetPagina<EscritoFirma>(`/firma/escritos?${p}`)
+  },
 
   firmas: (escritoId: number) => apiGet<FirmaEscrito[]>(`/firma/escritos/${escritoId}/firmas`),
 
-  carpetas: () => apiGet<CarpetaFirma[]>("/firma/carpetas"),
+  carpetas: (params: { limit: number; offset: number }) =>
+    apiGetPagina<CarpetaFirma>(`/firma/carpetas?limit=${params.limit}&offset=${params.offset}`),
 
   carpeta: (id: string) => apiGet<CarpetaFirma>(`/firma/carpetas/${id}`),
 

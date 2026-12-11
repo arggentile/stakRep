@@ -1,24 +1,29 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Download, Eye, FilePlus, Pencil, PenLine, Plus, Trash2 } from "lucide-react"
+import { Download, Eye, FilePlus, Paperclip, Pencil, PenLine, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { escritosApi } from "@/lib/escritos"
 import { movimientosApi, rutaRedactar, type Movimiento } from "@/lib/movimientos"
 import { formatDateTime } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ColumnaOrdenable, DataTable } from "@/components/data-table"
+import { ColumnaOrdenable, DataTable, Paginacion, paginasDe } from "@/components/data-table"
 import { MovimientoDialog } from "@/components/movimientos/movimiento-dialog"
+import { AdjuntosMovimientoDialog } from "@/components/movimientos/adjuntos-movimiento-dialog"
+
+const PAGE_SIZE = 10
 
 /** Movimientos registrados en el sistema para un expediente (no los de PUMA). */
 export function MovimientosExpediente({ expedienteId }: { expedienteId: number }) {
   const [nuevo, setNuevo] = useState(false)
   const [paraEscrito, setParaEscrito] = useState<Movimiento | null>(null)
   const [editando, setEditando] = useState<Movimiento | null>(null)
+  const [conAdjuntos, setConAdjuntos] = useState<Movimiento | null>(null)
+  const [page, setPage] = useState(0)
   const qc = useQueryClient()
 
   const borrar = useMutation({
@@ -34,10 +39,19 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo borrar"),
   })
 
-  const { data: movimientos, isLoading } = useQuery<Movimiento[]>({
-    queryKey: ["movimientos", expedienteId],
-    queryFn: () => movimientosApi.listar(expedienteId),
+  // Paginado en el servidor: el orden de las columnas aplica a la página actual.
+  const { data, isLoading, isPlaceholderData } = useQuery({
+    queryKey: ["movimientos", expedienteId, page],
+    queryFn: () =>
+      movimientosApi.listar(expedienteId, { limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    placeholderData: keepPreviousData,
   })
+  const { paginas, hayMas } = paginasDe(page, data?.total, PAGE_SIZE)
+
+  // Al borrar el último movimiento de la última página, volver a la anterior.
+  useEffect(() => {
+    if (data && !isPlaceholderData && page > 0 && page >= paginas) setPage(Math.max(paginas - 1, 0))
+  }, [data, isPlaceholderData, page, paginas])
 
   const columnas = useMemo<ColumnDef<Movimiento>[]>(() => {
     const volver = `/expedientes/${expedienteId}`
@@ -127,6 +141,10 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
                 <Pencil />
                 Editar
               </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConAdjuntos(m)}>
+                <Paperclip />
+                Adjuntos
+              </Button>
               {!e && (
                 <Button variant="ghost" size="sm" onClick={() => setParaEscrito(m)}>
                   <FilePlus />
@@ -201,11 +219,22 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
 
       <DataTable
         columns={columnas}
-        data={movimientos}
+        data={data?.items}
         cargando={isLoading}
-        porPagina={10}
+        actualizando={isPlaceholderData}
         vacio="Todavía no hay movimientos registrados."
       />
+      {paginas > 1 && (
+        <Paginacion
+          pagina={page + 1}
+          total={paginas}
+          hayAnterior={page > 0}
+          hayMas={hayMas}
+          cargando={isPlaceholderData}
+          onAnterior={() => setPage((p) => p - 1)}
+          onSiguiente={() => setPage((p) => p + 1)}
+        />
+      )}
 
       <MovimientoDialog expedienteId={expedienteId} abierto={nuevo} onAbiertoChange={setNuevo} />
       <MovimientoDialog
@@ -222,6 +251,7 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
         modo="editar"
         movimiento={editando}
       />
+      <AdjuntosMovimientoDialog movimiento={conAdjuntos} onCerrar={() => setConAdjuntos(null)} />
     </section>
   )
 }

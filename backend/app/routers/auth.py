@@ -1,6 +1,7 @@
 """Endpoints de autenticación: register, login, me."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
 from app.auth import (
@@ -38,6 +39,18 @@ def register(data: UserRegister, session: Session = Depends(get_session)) -> Tok
 def login(data: UserLogin, session: Session = Depends(get_session)) -> Token:
     user = session.exec(select(User).where(User.email == data.email)).first()
     if not user or not verify_password(data.password, user.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciales inválidas")
+    return Token(access_token=create_access_token(user.id))  # type: ignore[arg-type]
+
+
+@router.post("/token", response_model=Token, include_in_schema=False)
+def token_swagger(
+    form: OAuth2PasswordRequestForm = Depends(), session: Session = Depends(get_session)
+) -> Token:
+    """Login para el botón "Authorize" de Swagger, que manda un formulario OAuth2
+    (`username`/`password`) en vez de JSON. En `username` va el email."""
+    user = session.exec(select(User).where(User.email == form.username)).first()
+    if not user or not verify_password(form.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciales inválidas")
     return Token(access_token=create_access_token(user.id))  # type: ignore[arg-type]
 

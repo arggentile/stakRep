@@ -1,16 +1,27 @@
 "use client"
 
 import Link from "next/link"
-import { useQuery } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Download, PenLine, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { escritosApi, type Escrito } from "@/lib/escritos"
+import { useDebounced } from "@/lib/use-debounced"
 import { formatDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ColumnaOrdenable, DataTable } from "@/components/data-table"
+import {
+  CampoBusqueda,
+  ColumnaOrdenable,
+  DataTable,
+  Paginacion,
+  paginasDe,
+} from "@/components/data-table"
 
+const PAGE_SIZE = 15
+
+// El orden de las columnas aplica a la página actual (el servidor ordena por modificación).
 const columnas: ColumnDef<Escrito>[] = [
   {
     accessorKey: "referencia",
@@ -86,10 +97,21 @@ const columnas: ColumnDef<Escrito>[] = [
 ]
 
 export default function EscritosPage() {
-  const { data: escritos, isLoading } = useQuery<Escrito[]>({
-    queryKey: ["escritos"],
-    queryFn: () => escritosApi.listar(),
+  const [page, setPage] = useState(0)
+  const [busqueda, setBusqueda] = useState("")
+  const q = useDebounced(busqueda.trim())
+
+  const { data, isLoading, isPlaceholderData } = useQuery({
+    queryKey: ["escritos", "pagina", page, q],
+    queryFn: () => escritosApi.listar({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, q }),
+    placeholderData: keepPreviousData,
   })
+  const { paginas, hayMas } = paginasDe(page, data?.total, PAGE_SIZE)
+
+  // Si la página quedó fuera de rango (se borraron filas), volver a la última que existe.
+  useEffect(() => {
+    if (data && !isPlaceholderData && page > 0 && page >= paginas) setPage(Math.max(paginas - 1, 0))
+  }, [data, isPlaceholderData, page, paginas])
 
   return (
     <div className="space-y-6">
@@ -106,7 +128,7 @@ export default function EscritosPage() {
         </Button>
       </header>
 
-      {!isLoading && escritos?.length === 0 ? (
+      {!isLoading && data?.total === 0 && !q ? (
         <div className="rounded-lg border border-dashed p-10 text-center">
           <p className="text-muted-foreground">Todavía no hay escritos.</p>
           <Button asChild variant="link">
@@ -114,13 +136,37 @@ export default function EscritosPage() {
           </Button>
         </div>
       ) : (
-        <DataTable
-          columns={columnas}
-          data={escritos}
-          cargando={isLoading}
-          buscador="Buscar por referencia, asunto o tipo…"
-          porPagina={15}
-        />
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CampoBusqueda
+              value={busqueda}
+              onChange={(v) => {
+                setBusqueda(v)
+                setPage(0)
+              }}
+              placeholder="Buscar por referencia, asunto, tipo o destinatario…"
+            />
+            {data && <p className="text-sm text-muted-foreground">{data.total} resultados</p>}
+          </div>
+          <DataTable
+            columns={columnas}
+            data={data?.items}
+            cargando={isLoading}
+            actualizando={isPlaceholderData}
+            vacio="Ningún escrito coincide con la búsqueda."
+          />
+          {paginas > 1 && (
+            <Paginacion
+              pagina={page + 1}
+              total={paginas}
+              hayAnterior={page > 0}
+              hayMas={hayMas}
+              cargando={isPlaceholderData}
+              onAnterior={() => setPage((p) => p - 1)}
+              onSiguiente={() => setPage((p) => p + 1)}
+            />
+          )}
+        </div>
       )}
     </div>
   )

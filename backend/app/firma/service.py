@@ -28,6 +28,7 @@ from typing import Any
 
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from app.audit import audit
 from app.config import settings
@@ -566,14 +567,14 @@ def documentos_de(session: Session, carpeta: CarpetaFirma) -> list[CarpetaFirmaD
     return _documentos(session, carpeta)
 
 
-def carpetas_de(session: Session, user: User, limite: int = 50) -> list[CarpetaFirma]:
-    carpetas = session.exec(
+def consulta_carpetas(user: User) -> SelectOfScalar[CarpetaFirma]:
+    """Carpetas del usuario, de la más nueva a la más vieja (sin paginar). Al mostrarlas, pasá
+    cada una por `actualizar_vencimiento`."""
+    return (
         select(CarpetaFirma)
         .where(CarpetaFirma.user_id == user.id)
-        .order_by(col(CarpetaFirma.created_at).desc())
-        .limit(limite)
-    ).all()
-    return [actualizar_vencimiento(session, c) for c in carpetas]
+        .order_by(col(CarpetaFirma.created_at).desc(), col(CarpetaFirma.id))
+    )
 
 
 def firmas_de(session: Session, escrito_id: int) -> list[FirmaEscrito]:

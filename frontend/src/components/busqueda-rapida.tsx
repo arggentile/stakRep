@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import {
   ArrowRightLeft,
   FilePlus,
@@ -18,8 +18,9 @@ import {
   Tags,
   type LucideIcon,
 } from "lucide-react"
-import { escritosApi, type Escrito } from "@/lib/escritos"
+import { escritosApi } from "@/lib/escritos"
 import { expedientesApi, UUID_V4, type Expediente } from "@/lib/expedientes"
+import { useDebounced } from "@/lib/use-debounced"
 import { useUsuarioActual } from "@/lib/use-usuario-actual"
 import { useAuth } from "@/stores/auth"
 import { Badge } from "@/components/ui/badge"
@@ -89,6 +90,8 @@ const ACCIONES: Destino[] = [
 
 /** Cuántos expedientes recientes se ofrecen en la búsqueda (el resto, por UUID de PUMA). */
 const RECIENTES = 50
+/** Cuántos escritos se ofrecen: los que coinciden con lo tipeado (o los más recientes). */
+const ESCRITOS = 20
 
 /**
  * Paleta de búsqueda rápida (Ctrl+K / ⌘K): saltar a pantallas, ejecutar acciones y abrir
@@ -114,13 +117,16 @@ export function BusquedaRapida() {
     return () => document.removeEventListener("keydown", onKey)
   }, [])
 
-  // Solo se consulta con la paleta abierta. Escritos comparte la queryKey del listado,
-  // así que si ya pasaste por /escritos sale de la caché sin pedir nada.
+  // Solo se consulta con la paleta abierta. Los escritos se buscan en el servidor con lo tipeado
+  // (sin texto, los más recientes); cmdk después filtra/ordena sobre esa página.
   const conSesion = abierta && !!token
-  const escritos = useQuery<Escrito[]>({
-    queryKey: ["escritos"],
-    queryFn: () => escritosApi.listar(),
+  const qEscritos = useDebounced(texto.trim())
+  const escritos = useQuery({
+    queryKey: ["escritos", "busqueda-rapida", qEscritos],
+    queryFn: () => escritosApi.listar({ limit: ESCRITOS, offset: 0, q: qEscritos }),
+    select: (p) => p.items,
     enabled: conSesion,
+    placeholderData: keepPreviousData,
   })
   const expedientes = useQuery<Expediente[]>({
     queryKey: ["expedientes", "busqueda-rapida"],

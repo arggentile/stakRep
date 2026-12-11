@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "sonner"
 import { SelectUsuario, usuarioDeSelect } from "@/components/expedientes/select-usuario"
 import { MovimientosExpediente } from "@/components/movimientos/movimientos-expediente"
+import { SeccionAdjuntos } from "@/components/adjuntos/adjuntos"
 import { claveDetallePuma, PumaDetalle } from "@/components/expedientes/puma-detalle"
 import { PumaMovimientos } from "@/components/expedientes/puma-movimientos"
 
@@ -165,6 +166,10 @@ function ExpedienteDetalle({ expedienteId }: { expedienteId: number }) {
             puma={puma}
             pumaCargando={detallePuma.isLoading}
             pumaError={detallePuma.isError}
+          />
+          <SeccionAdjuntos
+            base={`/expedientes/${exp.id}`}
+            descripcion="Documentos del expediente. Los de cada movimiento se ven desde su fila."
           />
           <MovimientosExpediente expedienteId={exp.id} />
         </TabsContent>

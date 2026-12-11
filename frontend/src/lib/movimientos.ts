@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from "@/lib/api"
+import { apiDelete, apiGet, apiGetPagina, apiPatch, apiPost, apiPostForm } from "@/lib/api"
 
 export interface EstadoMovimiento {
   id: string
@@ -68,8 +68,11 @@ function agregarEscrito(form: FormData, e: EscritoInput) {
 export const movimientosApi = {
   estados: () => apiGet<EstadoMovimiento[]>("/estados-movimiento"),
 
-  listar: (idExpediente: number) =>
-    apiGet<Movimiento[]>(`/movimientos-expediente?id_expediente=${idExpediente}&limit=200`),
+  /** Movimientos de un expediente, paginados en el servidor. */
+  listar: (idExpediente: number, params: { limit: number; offset: number }) =>
+    apiGetPagina<Movimiento>(
+      `/movimientos-expediente?id_expediente=${idExpediente}&limit=${params.limit}&offset=${params.offset}`,
+    ),
 
   /** Todos los movimientos (de cualquier expediente), del más reciente al más viejo. */
   listarTodos(params: { limit: number; offset: number; idEstado?: string }) {

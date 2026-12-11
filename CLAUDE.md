@@ -4,8 +4,7 @@ Starter FastAPI + Next.js 15 + Postgres 16 + ONLYOFFICE Docs 10 (editor .docx em
 Dominios: **escritos** (Escrito, EscritoEvento: documentos .docx desde plantilla, editados en
 ONLYOFFICE y finalizados), **expedientes/movimientos** (vinculados a PUMA), **firma** y
 **dictámenes**. `User` y `Attachment` son la base heredada del starter (el blog se quitó en la
-migración 019; `Attachment` quedó suelto, se vinculará a expedientes/movimientos con tablas
-intermedias).
+migración 019).
 El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `EscritoService.php`).
 
 ## Arquitectura
@@ -74,6 +73,16 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
   escribe con upsert de Core: los tests lo borran a mano.
 - El firmador PJRN se abre bajando un `.cp-sign` v3 con un JWT RS256 (`FIRMA_RSA_*`). La clave
   privada vive en `backend/secrets/` (gitignored): nunca commitearla ni copiarla a otro lado.
+
+### Adjuntos
+
+- `Attachment` (fila + archivo en `UPLOAD_DIR`) se vincula con `expediente_adjunto` o
+  `movimiento_adjunto` (PK = `id_attachment`: un adjunto es de un solo dueño). Lógica en
+  `app/adjuntos.py`, endpoints en `routers/adjuntos.py` (`/expedientes/{id}/adjuntos`,
+  `/movimientos-expediente/{id}/adjuntos`); la descarga es `GET /attachments/{id}/download` (con
+  login). Sin ownership, como expedientes y movimientos.
+- Borrar el vínculo, el movimiento o el expediente borra también el adjunto y su archivo (los
+  archivos se borran del disco después del commit). Front: `components/adjuntos/adjuntos.tsx`.
 
 ### Movimientos de expediente
 
@@ -144,6 +153,10 @@ Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V
 - Listados: `components/data-table.tsx` (TanStack Table **v8**; la v9 cambió la API). `DataTable`
   ordena/filtra/pagina en el cliente; para paginación del servidor usar `placeholderData:
   keepPreviousData` + `actualizando={isPlaceholderData}` y `<Paginacion cargando=...>`.
+  Los listados paginados nuevos usan `paginar()` de `app/paginacion.py` (deja el total en el
+  header `X-Total-Count`, expuesto por CORS) y en el front `apiGetPagina` + `paginasDe` (ver
+  `/escritos`, `/firma`, movimientos del expediente). La búsqueda va al servidor (`q` +
+  `useDebounced` + `CampoBusqueda`), no al buscador local de `DataTable`.
 - Animación entre pantallas en `app/template.tsx`. No poner `transform` persistente ahí
   (`fill-mode-both`): rompe los `position: fixed` de adentro (editor, modales).
 - Búsqueda rápida (Ctrl+K) en `components/busqueda-rapida.tsx` (cmdk). Pantallas y acciones están

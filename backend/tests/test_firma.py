@@ -530,3 +530,53 @@ def test_confusion_de_algoritmo_es_401(modo, clave_rsa):
     firma = hmac.new(publica.encode(), f"{cabeza}.{cuerpo}".encode(), hashlib.sha256).digest()
     with pytest.raises(tokens.TokenFirmaError):
         tokens.validar(f"{cabeza}.{cuerpo}.{b64(firma)}")
+
+
+def test_listado_paginado_filtrado_y_buscado(client, auth_headers, convertidor):
+    uid = _user_id(client, auth_headers)
+    sin_firma, firmado, en_carpeta = (_escrito(client, auth_headers) for _ in range(3))
+    _escrito(client, auth_headers, estado="borrador")  # los borradores no se listan
+    with Session(engine) as s:
+        s.add(
+            FirmaEscrito(
+                escrito_id=firmado,
+                user_id=uid,
+                archivo="x.pdf",
+                sha256="0" * 64,
+                tamanio=1,
+                certificado_cn="GOMEZ Ana",
+            )
+        )
+        s.commit()
+    _crear_carpeta(client, auth_headers, [en_carpeta])
+
+    def ids(**params) -> tuple[list[int], int]:
+        r = client.get("/firma/escritos", params=params, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return [e["id"] for e in r.json()], int(r.headers["X-Total-Count"])
+
+    assert ids() == ([en_carpeta, firmado, sin_firma], 3)
+    assert ids(limit=2, offset=2) == ([sin_firma], 3)
+    assert ids(filtro="sin-firma") == ([en_carpeta, sin_firma], 2)
+    assert ids(filtro="firmados") == ([firmado], 1)
+    assert ids(filtro="en-carpeta") == ([en_carpeta], 1)
+    assert ids(q="gomez") == ([firmado], 1)  # busca también por firmante
+    assert (
+        client.get("/firma/escritos", params={"filtro": "otro"}, headers=auth_headers).status_code
+        == 422
+    )
+
+
+def test_carpetas_paginadas(client, auth_headers, convertidor):
+    creadas = [
+        _crear_carpeta(client, auth_headers, [_escrito(client, auth_headers)])["carpeta"]["id"]
+        for _ in range(3)
+    ]
+    vistas = []
+    for offset in (0, 2):
+        r = client.get(
+            "/firma/carpetas", params={"limit": 2, "offset": offset}, headers=auth_headers
+        )
+        assert r.headers["X-Total-Count"] == "3"
+        vistas += [c["id"] for c in r.json()]
+    assert sorted(vistas) == sorted(creadas)
