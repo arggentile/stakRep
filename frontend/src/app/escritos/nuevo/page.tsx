@@ -3,7 +3,7 @@
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { escritosApi, type TipoEscrito } from "@/lib/escritos"
@@ -20,8 +20,6 @@ type Form = z.infer<typeof schema>
 
 export default function NuevoEscritoPage() {
   const router = useRouter()
-  const sp = useSearchParams()
-  const postId = sp.get("post_id") ? Number(sp.get("post_id")) : undefined
   const [serverError, setServerError] = useState<string | null>(null)
   const [archivo, setArchivo] = useState<File | null>(null)
 
@@ -44,7 +42,6 @@ export default function NuevoEscritoPage() {
     try {
       const esc = await escritosApi.crear({
         ...data,
-        postId,
         archivo: archivo ?? undefined,
       })
       router.push(`/escritos/${esc.id}/redactar`)

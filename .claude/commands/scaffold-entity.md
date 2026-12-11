@@ -104,7 +104,7 @@ NO commitees sin que te lo apruebe.
 
 ## Reglas transversales
 
-- Seguir patrones existentes del proyecto (mirar `routers/posts.py` como referencia).
+- Seguir patrones existentes del proyecto (mirar `routers/criterios_actuacion.py` como referencia).
 - Type hints en todo.
 - Docstrings cortos solo donde la intención no es obvia.
 - NO agregar features no pedidas (si yo no pido soft-delete, no lo pongas).

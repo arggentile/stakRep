@@ -433,7 +433,7 @@ function VistaAcciones({ habilitado }: { habilitado: boolean }) {
             id="f-accion"
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder="post. o escrito.finalized"
+            placeholder="dictamen. o escrito.finalized"
             className="font-mono"
             spellCheck={false}
           />

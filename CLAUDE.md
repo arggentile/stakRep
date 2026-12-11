@@ -1,8 +1,11 @@
 # CLAUDE.md
 
 Starter FastAPI + Next.js 15 + Postgres 16 + ONLYOFFICE Docs 10 (editor .docx embebido).
-Dos dominios conviven: **blog** (User, Category, Post, Comment, Attachment) y **escritos**
-(Escrito, EscritoEvento: documentos .docx desde plantilla, editados en ONLYOFFICE y finalizados).
+Dominios: **escritos** (Escrito, EscritoEvento: documentos .docx desde plantilla, editados en
+ONLYOFFICE y finalizados), **expedientes/movimientos** (vinculados a PUMA), **firma** y
+**dictámenes**. `User` y `Attachment` son la base heredada del starter (el blog se quitó en la
+migración 019; `Attachment` quedó suelto, se vinculará a expedientes/movimientos con tablas
+intermedias).
 El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `EscritoService.php`).
 
 ## Arquitectura
@@ -11,7 +14,7 @@ El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `Escrito
   escrito. `onlyoffice/client.py` → todo lo que habla con el Document Server (JWT, firmas, HTTP).
   `onlyoffice/templates.py` → relleno de plantillas `app/templates/*.docx`.
 - Sesión SQLModel **sincrónica** (`get_session`) aun dentro de endpoints `async`.
-- Schemas del blog en `app/schemas.py`; los de escritos están definidos inline en `routers/escritos.py`.
+- Schemas en `app/schemas.py`; los de escritos están definidos inline en `routers/escritos.py`.
 - `OnlyOfficeClient` es un singleton creado en el `lifespan` de `main.py`; se inyecta con
   `Depends(get_client)`. Nunca instanciarlo a mano.
 - Los clientes HTTP hacia servicios externos (PUMA, ONLYOFFICE) son `ClienteAuditado`
@@ -21,7 +24,7 @@ El módulo de escritos es un port de una app PHP/Yii (`OnlyOffice.php`, `Escrito
 - Frontend: todas las páginas son client components (`"use client"`). Data fetching con TanStack
   Query; auth con token JWT en `localStorage` + store Zustand (`stores/auth.ts`). Las páginas
   protegidas llaman `hydrate()` y redirigen a `/login` si no hay token.
-- `lib/api.ts` es el cliente HTTP genérico (JSON) y contiene los tipos TS del blog;
+- `lib/api.ts` es el cliente HTTP genérico (JSON) y contiene los tipos TS de usuario y adjunto;
   `lib/escritos.ts` usa `fetch` directo porque necesita multipart/form-urlencoded/blob.
 
 ### Tres direcciones de tráfico con ONLYOFFICE (la fuente #1 de bugs)
@@ -115,11 +118,11 @@ Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V
 
 ## Convenciones
 
-- Idioma: el dominio escritos está en español (`crear`, `guardar`, `estado`, `borrador`), el blog
-  en inglés. Respetá el idioma del módulo que tocás. Mensajes de error y UI en español rioplatense
-  (voseo: "No sos el autor", "Elegí una categoría").
+- Idioma: los dominios están en español (`crear`, `guardar`, `estado`, `borrador`); `User` y
+  `Attachment` quedaron en inglés. Respetá el idioma del módulo que tocás. Mensajes de error y UI
+  en español rioplatense (voseo: "No sos el autor", "Elegí un estado").
 - Errores de API: `HTTPException` con `detail` string en español; el front muestra `detail` tal cual.
-- Ownership: en escritos, un recurso ajeno devuelve **404** (`_buscar_propio`); en posts, 403.
+- Ownership: en escritos (y dictámenes), un recurso ajeno devuelve **404** (`_buscar_propio`).
 - Escritos: `estado` es string (`"borrador"`/`"finalizado"`); `sesion_activa` y
   `finalizar_pendiente` son int 0/1 (herencia del port). No cambiarlos a bool sin migración y sin
   actualizar `lib/escritos.ts`.
@@ -154,8 +157,8 @@ Tras cambiar `pyproject.toml` o `package.json`: `docker compose up -d --build -V
 
 - **No aplicar una migración autogenerada sin leerla.** Los modelos no coinciden 1:1 con las
   migraciones escritas a mano (`Text` vs `AutoString`, nombres de constraints), y autogenerate
-  propone borrar los `UNIQUE` de `user.email` y `category.slug` y el `ON DELETE RESTRICT` de
-  `post.category_id`. Quitá esas operaciones del archivo generado.
+  propone borrar el `UNIQUE` de `user.email` y cambiar columnas `TEXT` a `AutoString`. Quitá esas
+  operaciones del archivo generado.
 - No reutilizar `doc_key` después de modificar el .docx fuera del editor: ONLYOFFICE sirve su
   versión cacheada. Generá una nueva con `_nueva_clave()`.
 - No modificar un escrito con `estado == "finalizado"` (archivo ni fila): es inmutable por diseño.

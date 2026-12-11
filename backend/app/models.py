@@ -1,4 +1,4 @@
-"""Modelos de base de datos: blog, escritos, expedientes, firma y auditoría."""
+"""Modelos de base de datos: usuarios, adjuntos, escritos, expedientes, firma y auditoría."""
 
 import uuid
 from datetime import datetime, timezone
@@ -28,63 +28,21 @@ class User(SQLModel, table=True):
     is_admin: bool = Field(default=False)
     created_at: datetime = Field(default_factory=utcnow)
 
-    posts: list["Post"] = Relationship(back_populates="author", cascade_delete=True)
-    comments: list["Comment"] = Relationship(back_populates="author", cascade_delete=True)
-
-
-class Category(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(unique=True, max_length=80)
-    slug: str = Field(unique=True, index=True, max_length=80)
-
-    posts: list["Post"] = Relationship(back_populates="category")
-
-
-class Post(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    title: str = Field(max_length=200)
-    content: str
-    author_id: int = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
-    category_id: int = Field(foreign_key="category.id", index=True)
-    created_at: datetime = Field(default_factory=utcnow)
-    updated_at: datetime = Field(default_factory=utcnow)
-
-    author: User | None = Relationship(back_populates="posts")
-    category: Category | None = Relationship(back_populates="posts")
-    comments: list["Comment"] = Relationship(back_populates="post", cascade_delete=True)
-    attachments: list["Attachment"] = Relationship(back_populates="post", cascade_delete=True)
-
-
-class Comment(SQLModel, table=True):
-    id: int | None = Field(default=None, primary_key=True)
-    body: str
-    post_id: int = Field(foreign_key="post.id", index=True, ondelete="CASCADE")
-    author_id: int = Field(foreign_key="user.id", ondelete="CASCADE")
-    created_at: datetime = Field(default_factory=utcnow)
-
-    post: Post | None = Relationship(back_populates="comments")
-    author: User | None = Relationship(back_populates="comments")
-
 
 class Attachment(SQLModel, table=True):
+    """Archivo subido, suelto: se vinculará a expedientes y movimientos con tablas intermedias."""
+
     id: int | None = Field(default=None, primary_key=True)
-    post_id: int = Field(foreign_key="post.id", index=True, ondelete="CASCADE")
     filename: str = Field(max_length=255)  # nombre original
     stored_name: str = Field(unique=True, max_length=255)  # nombre en disco
     content_type: str = Field(max_length=100)
     size: int  # bytes
     created_at: datetime = Field(default_factory=utcnow)
 
-    post: Post | None = Relationship(back_populates="attachments")
-
 
 class Escrito(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
-    # Si está asociado a un post, se enlaza; si no, es un escrito suelto.
-    post_id: int | None = Field(
-        default=None, foreign_key="post.id", index=True, ondelete="SET NULL"
-    )
     tipo: str = Field(max_length=20)
     referencia: str = Field(max_length=50, default="")
     asunto: str = Field(max_length=200)

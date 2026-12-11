@@ -20,9 +20,7 @@ const NOMBRES: Record<string, string> = {
   "mis-expedientes": "Mis expedientes",
   movimientos: "Movimientos",
   archivos: "Archivos",
-  posts: "Posts",
   nuevo: "Nuevo",
-  new: "Nuevo",
   editar: "Editar",
   redactar: "Redactar",
   login: "Entrar",
@@ -38,7 +36,6 @@ const NOMBRES: Record<string, string> = {
  * (p. ej. `/puma/movimientos`) se muestran sin link. `:id` = cualquier segmento dinámico.
  */
 const RUTAS = [
-  "/",
   "/expedientes",
   "/expedientes/nuevo",
   "/expedientes/:id",
@@ -50,8 +47,6 @@ const RUTAS = [
   "/escritos/:id/redactar",
   "/firma",
   "/puma/mis-expedientes",
-  "/posts/new",
-  "/posts/:id",
   "/admin/audit",
   "/admin/tematicas",
   "/admin/criterios-actuacion",
@@ -80,15 +75,10 @@ export function AppBreadcrumbs() {
   const pathname = usePathname()
   const segmentos = pathname.split("/").filter(Boolean)
 
-  // El blog vive en "/" (Posts): lo agregamos como raíz de sus rutas.
-  const enBlog = segmentos.length === 0 || segmentos[0] === "posts"
   const migas = segmentos.map((seg, i) => {
     const hasta = segmentos.slice(0, i + 1)
     return { texto: etiqueta(seg), href: "/" + hasta.join("/"), link: esPagina(hasta) }
   })
-  if (enBlog) {
-    migas.splice(0, segmentos[0] === "posts" ? 1 : 0, { texto: "Posts", href: "/", link: true })
-  }
 
   return (
     <Breadcrumb>

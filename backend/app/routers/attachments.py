@@ -1,4 +1,8 @@
-"""Endpoints de attachments: upload a un post y descarga por id."""
+"""Endpoints de attachments: upload, descarga y borrado por id.
+
+Los adjuntos son sueltos (no dependen de otra entidad); se vincularán a expedientes y
+movimientos con tablas intermedias.
+"""
 
 import secrets
 from pathlib import Path
@@ -10,10 +14,10 @@ from sqlmodel import Session
 from app.auth import get_current_user
 from app.config import settings
 from app.db import get_session
-from app.models import Attachment, Post, User
+from app.models import Attachment, User
 from app.schemas import AttachmentOut
 
-router = APIRouter(tags=["attachments"])
+router = APIRouter(prefix="/attachments", tags=["attachments"])
 
 ALLOWED_TYPES = {
     "image/png",
@@ -27,22 +31,15 @@ ALLOWED_TYPES = {
 
 
 @router.post(
-    "/posts/{post_id}/attachments",
+    "",
     response_model=AttachmentOut,
     status_code=status.HTTP_201_CREATED,
 )
 async def upload_attachment(
-    post_id: int,
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
-    user: User = Depends(get_current_user),
+    _user: User = Depends(get_current_user),
 ) -> AttachmentOut:
-    post = session.get(Post, post_id)
-    if not post:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Post no encontrado")
-    if post.author_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "No sos el autor del post")
-
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -68,7 +65,6 @@ async def upload_attachment(
     file_path.write_bytes(content)
 
     attachment = Attachment(
-        post_id=post_id,
         filename=file.filename or stored_name,
         stored_name=stored_name,
         content_type=file.content_type,
@@ -87,7 +83,7 @@ async def upload_attachment(
     )
 
 
-@router.get("/attachments/{attachment_id}/download")
+@router.get("/{attachment_id}/download")
 def download_attachment(
     attachment_id: int, session: Session = Depends(get_session)
 ) -> FileResponse:
@@ -106,19 +102,15 @@ def download_attachment(
     )
 
 
-@router.delete("/attachments/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{attachment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_attachment(
     attachment_id: int,
     session: Session = Depends(get_session),
-    user: User = Depends(get_current_user),
+    _user: User = Depends(get_current_user),
 ) -> None:
     attachment = session.get(Attachment, attachment_id)
     if not attachment:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Archivo no encontrado")
-
-    post = session.get(Post, attachment.post_id)
-    if not post or post.author_id != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "No tenés permiso")
 
     file_path = Path(settings.UPLOAD_DIR) / attachment.stored_name
     file_path.unlink(missing_ok=True)

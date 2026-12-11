@@ -15,8 +15,6 @@ from app.routers import (
     attachments,
     auditoria,
     auth,
-    categories,
-    comments,
     criterios_actuacion,
     dictamenes,
     escritos,
@@ -25,7 +23,6 @@ from app.routers import (
     firma,
     movimientos_expediente,
     onlyoffice_webhook,
-    posts,
     puma,
     sync_firma,
     tematicas,
@@ -49,7 +46,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Blog API + ONLYOFFICE",
-    description="Starter con posts, comments, attachments y escritos editables.",
+    description="Expedientes, movimientos, escritos editables y firma digital.",
     version="0.2.0",
     lifespan=lifespan,
 )
@@ -70,9 +67,6 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
-app.include_router(categories.router)
-app.include_router(posts.router)
-app.include_router(comments.router)
 app.include_router(attachments.router)
 app.include_router(escritos.router)
 app.include_router(expedientes.router)

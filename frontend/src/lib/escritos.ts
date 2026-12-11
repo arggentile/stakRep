@@ -20,7 +20,6 @@ export interface Escrito {
   asunto: string
   destinatario: string
   estado: "borrador" | "finalizado"
-  post_id: number | null
   created_at: string
   updated_at: string
   finalizado_at: string | null
@@ -49,8 +48,7 @@ export interface EditorConfig {
 export const escritosApi = {
   tipos: () => apiGet<TipoEscrito[]>("/escritos/tipos"),
 
-  listar: (postId?: number) =>
-    apiGet<Escrito[]>(postId ? `/escritos?post_id=${postId}` : "/escritos"),
+  listar: () => apiGet<Escrito[]>("/escritos"),
 
   obtener: (id: number) => apiGet<EscritoDetail>(`/escritos/${id}`),
 
@@ -65,14 +63,12 @@ export const escritosApi = {
     tipo: string
     asunto: string
     destinatario: string
-    postId?: number
     archivo?: File
   }): Promise<EscritoDetail> {
     const form = new FormData()
     form.append("tipo", data.tipo)
     form.append("asunto", data.asunto)
     form.append("destinatario", data.destinatario)
-    if (data.postId != null) form.append("post_id", String(data.postId))
     if (data.archivo) form.append("archivo", data.archivo)
 
     const token = getToken()

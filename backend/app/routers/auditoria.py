@@ -256,7 +256,7 @@ def listar_modelos(
 def listar_acciones(
     session: Session = Depends(get_session),
     _admin: User = Depends(get_current_admin),
-    action: str | None = Query(None, description="Prefijo: 'post' trae post.created, etc."),
+    action: str | None = Query(None, description="Prefijo: 'dictamen' trae dictamen.created, etc."),
     model: str | None = None,
     model_id: str | None = None,
     user_id: int | None = None,

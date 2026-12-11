@@ -12,8 +12,6 @@ import {
   Landmark,
   LogIn,
   LogOut,
-  Newspaper,
-  Plus,
   Scale,
   ShieldCheck,
   Tags,
@@ -76,13 +74,6 @@ const secciones: { titulo: string; items: Item[] }[] = [
     ],
   },
   {
-    titulo: "Blog",
-    items: [
-      { titulo: "Posts", href: "/", icono: Newspaper },
-      { titulo: "Nuevo post", href: "/posts/new", icono: Plus, soloConSesion: true },
-    ],
-  },
-  {
     titulo: "Administración",
     items: [
       { titulo: "Temáticas", href: "/admin/tematicas", icono: Tags, soloAdmin: true },
@@ -99,9 +90,6 @@ const secciones: { titulo: string; items: Item[] }[] = [
 
 function estaActivo(pathname: string, item: Item): boolean {
   const base = item.activoEn ?? item.href
-  if (base === "/") {
-    return pathname === "/" || (pathname.startsWith("/posts/") && pathname !== "/posts/new")
-  }
   return pathname === base || pathname.startsWith(base + "/")
 }
 

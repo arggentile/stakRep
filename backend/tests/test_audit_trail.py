@@ -10,7 +10,7 @@ from sqlmodel import Session, delete, select
 from app.audit import audit
 from app.config import settings
 from app.db import engine
-from app.models import AuditEntry, AuditLog, AuditTrail, Category, User
+from app.models import AuditEntry, AuditLog, AuditTrail, Escrito, Tematica, User
 
 pytestmark = pytest.mark.audit
 
@@ -27,13 +27,28 @@ def limpiar() -> Iterator[list[tuple[str, str]]]:
         session.commit()
 
 
-def _categoria(session: Session) -> Category:
-    sufijo = uuid.uuid4().hex[:10]
-    cat = Category(name=f"Audit {sufijo}", slug=f"audit-{sufijo}")
-    session.add(cat)
+def _tematica(session: Session) -> Tematica:
+    tem = Tematica(descripcion=f"Audit {uuid.uuid4().hex[:10]}")
+    session.add(tem)
     session.commit()
-    session.refresh(cat)
-    return cat
+    session.refresh(tem)
+    return tem
+
+
+def _escrito_finalizado(
+    client: TestClient, headers: dict[str, str], limpiar: list[tuple[str, str]]
+) -> int:
+    """Escrito finalizado del usuario de `headers`, para asignarle un dictamen."""
+    user_id = client.get("/auth/me", headers=headers).json()["id"]
+    with Session(engine) as session:
+        esc = Escrito(
+            user_id=user_id, tipo="nota", asunto="A", destinatario="D", estado="finalizado"
+        )
+        session.add(esc)
+        session.commit()
+        assert esc.id is not None
+        limpiar.append(("escrito", str(esc.id)))
+        return esc.id
 
 
 def _trails(model: str, model_id: str) -> list[AuditTrail]:
@@ -48,51 +63,51 @@ def _trails(model: str, model_id: str) -> list[AuditTrail]:
 
 def test_create_update_delete(limpiar: list[tuple[str, str]]) -> None:
     with Session(engine) as session:
-        cat = _categoria(session)
-        pk = str(cat.id)
-        limpiar.append(("category", pk))
-        nombre_viejo = cat.name
-        cat.name = f"{nombre_viejo} editada"
+        tem = _tematica(session)
+        pk = str(tem.id)
+        limpiar.append(("tematica", pk))
+        nombre_viejo = tem.descripcion
+        tem.descripcion = f"{nombre_viejo} editada"
         session.commit()
-        session.delete(cat)
+        session.delete(tem)
         session.commit()
 
-    creado, modificado, borrado = _trails("category", pk)
+    creado, modificado, borrado = _trails("tematica", pk)
     assert creado.action == "create"
-    assert creado.changes["name"] == [None, nombre_viejo]
+    assert creado.changes["descripcion"] == [None, nombre_viejo]
     assert creado.changes["id"] == [None, int(pk)]
     # Fuera de un request no hay usuario ni request_id.
     assert creado.user_id is None and creado.request_id is None
 
     assert modificado.action == "update"
-    assert modificado.changes == {"name": [nombre_viejo, f"{nombre_viejo} editada"]}
+    assert modificado.changes == {"descripcion": [nombre_viejo, f"{nombre_viejo} editada"]}
 
     assert borrado.action == "delete"
-    assert borrado.changes["name"] == [f"{nombre_viejo} editada", None]
+    assert borrado.changes["descripcion"] == [f"{nombre_viejo} editada", None]
 
 
 def test_update_sin_cambios_reales_no_graba(limpiar: list[tuple[str, str]]) -> None:
     with Session(engine) as session:
-        cat = _categoria(session)
-        limpiar.append(("category", str(cat.id)))
-        cat.name = cat.name  # marca el atributo, pero el valor es el mismo
+        tem = _tematica(session)
+        limpiar.append(("tematica", str(tem.id)))
+        tem.descripcion = tem.descripcion  # marca el atributo, pero el valor es el mismo
         session.commit()
-        session.delete(cat)
+        session.delete(tem)
         session.commit()
 
-    assert [t.action for t in _trails("category", str(limpiar[0][1]))] == ["create", "delete"]
+    assert [t.action for t in _trails("tematica", str(limpiar[0][1]))] == ["create", "delete"]
 
 
 def test_rollback_no_deja_trail(limpiar: list[tuple[str, str]]) -> None:
     with Session(engine) as session:
-        cat = Category(name=f"Audit {uuid.uuid4().hex[:10]}", slug=uuid.uuid4().hex[:10])
-        session.add(cat)
+        tem = Tematica(descripcion=f"Audit {uuid.uuid4().hex[:10]}")
+        session.add(tem)
         session.flush()
-        pk = str(cat.id)
-        limpiar.append(("category", pk))
+        pk = str(tem.id)
+        limpiar.append(("tematica", pk))
         session.rollback()
 
-    assert _trails("category", pk) == []
+    assert _trails("tematica", pk) == []
 
 
 def test_campos_ocultos(limpiar: list[tuple[str, str]]) -> None:
@@ -118,108 +133,104 @@ def test_desactivado_no_graba(
 ) -> None:
     monkeypatch.setattr(settings, "AUDIT_CAMBIOS", False)
     with Session(engine) as session:
-        cat = _categoria(session)
-        pk = str(cat.id)
-        limpiar.append(("category", pk))
-        audit(session, "category.tested", cat)
-        session.delete(cat)
+        tem = _tematica(session)
+        pk = str(tem.id)
+        limpiar.append(("tematica", pk))
+        audit(session, "tematica.tested", tem)
+        session.delete(tem)
         session.commit()
 
-    assert _trails("category", pk) == []
+    assert _trails("tematica", pk) == []
     with Session(engine) as session:
         assert session.exec(select(AuditLog).where(AuditLog.model_id == pk)).all() == []
 
 
 def test_trail_en_request_tiene_usuario_y_request_id(
-    client: TestClient, auth_headers: dict[str, str], agente: str
+    client: TestClient,
+    auth_headers: dict[str, str],
+    agente: str,
+    limpiar: list[tuple[str, str]],
 ) -> None:
     user_id = client.get("/auth/me", headers=auth_headers).json()["id"]
-    sufijo = uuid.uuid4().hex[:10]
-    datos = {"name": f"Audit {sufijo}", "slug": f"audit-{sufijo}"}
-    r = client.post("/categories", json=datos, headers=auth_headers)
+    escrito_id = _escrito_finalizado(client, auth_headers, limpiar)
+    datos = {"anio": 2026, "nro_dictamen": uuid.uuid4().int % 10**9 + 1, "id_escrito": escrito_id}
+    r = client.post("/dictamenes", json=datos, headers=auth_headers)
     assert r.status_code == 201, r.text
-    pk = r.json()["id"]
+    pk = str(r.json()["id"])
+    limpiar.append(("dictamen", pk))
 
     with Session(engine) as session:
         entry = session.exec(
             select(AuditEntry).where(
                 AuditEntry.user_agent == agente,
                 AuditEntry.method == "POST",
-                AuditEntry.path == "/categories",
+                AuditEntry.path == "/dictamenes",
             )
         ).one()
         creado = session.exec(
-            select(AuditTrail).where(AuditTrail.model == "category", AuditTrail.model_id == str(pk))
+            select(AuditTrail).where(AuditTrail.model == "dictamen", AuditTrail.model_id == pk)
         ).one()
-        esperado = ("create", user_id, entry.request_id)
-        obtenido = (creado.action, creado.user_id, creado.request_id)
-        # La categoría es visible en la UI: se borra. Ese delete no tiene request_id.
-        session.delete(session.get(Category, pk))
-        session.commit()
-        session.exec(
-            delete(AuditTrail).where(AuditTrail.model == "category", AuditTrail.model_id == str(pk))
-        )
-        session.commit()
 
-    assert obtenido == esperado
+    assert (creado.action, creado.user_id, creado.request_id) == (
+        "create",
+        user_id,
+        entry.request_id,
+    )
 
 
 def test_audit_helper(limpiar: list[tuple[str, str]]) -> None:
     with Session(engine) as session:
         # Sin PK todavía: audit() hace flush para obtenerla.
-        cat = Category(name=f"Audit {uuid.uuid4().hex[:10]}", slug=uuid.uuid4().hex[:10])
-        session.add(cat)
-        audit(session, "category.tested", cat, motivo="prueba", cuando=None)
+        tem = Tematica(descripcion=f"Audit {uuid.uuid4().hex[:10]}")
+        session.add(tem)
+        audit(session, "tematica.tested", tem, motivo="prueba", cuando=None)
         session.commit()
-        pk = str(cat.id)
-        limpiar.append(("category", pk))
-        session.delete(cat)
+        pk = str(tem.id)
+        limpiar.append(("tematica", pk))
+        session.delete(tem)
         session.commit()
 
         log = session.exec(
-            select(AuditLog).where(AuditLog.model == "category", AuditLog.model_id == pk)
+            select(AuditLog).where(AuditLog.model == "tematica", AuditLog.model_id == pk)
         ).one()
-    assert log.action == "category.tested"
+    assert log.action == "tematica.tested"
     assert log.data == {"motivo": "prueba", "cuando": None}
     assert log.user_id is None
 
 
-def test_acciones_de_post(
+def test_acciones_de_dictamen(
     client: TestClient, auth_headers: dict[str, str], limpiar: list[tuple[str, str]]
 ) -> None:
-    with Session(engine) as session:
-        cat = _categoria(session)
-        cat_id = cat.id
-    limpiar.append(("category", str(cat_id)))
     user_id = client.get("/auth/me", headers=auth_headers).json()["id"]
+    escrito_id = _escrito_finalizado(client, auth_headers, limpiar)
+    nro = uuid.uuid4().int % 10**9 + 1
 
     r = client.post(
-        "/posts",
-        json={"title": "Post auditado", "content": "Contenido", "category_id": cat_id},
+        "/dictamenes",
+        json={"anio": 2026, "nro_dictamen": nro, "id_escrito": escrito_id},
         headers=auth_headers,
     )
     assert r.status_code == 201, r.text
-    post_id = r.json()["id"]
-    r = client.patch(f"/posts/{post_id}", json={"title": "Editado"}, headers=auth_headers)
+    pk = str(r.json()["id"])
+    limpiar.append(("dictamen", pk))
+    r = client.patch(f"/dictamenes/{pk}", json={"nro_dictamen": nro + 1}, headers=auth_headers)
     assert r.status_code == 200, r.text
-    assert client.delete(f"/posts/{post_id}", headers=auth_headers).status_code == 204
+    assert client.delete(f"/dictamenes/{pk}", headers=auth_headers).status_code == 204
 
     with Session(engine) as session:
         logs = session.exec(
             select(AuditLog)
-            .where(AuditLog.model == "post", AuditLog.model_id == str(post_id))
+            .where(AuditLog.model == "dictamen", AuditLog.model_id == pk)
             .order_by(AuditLog.id)
         ).all()
-        acciones = [t.action for t in _trails("post", str(post_id))]
+        acciones = [t.action for t in _trails("dictamen", pk)]
         obtenidos = [(log.action, log.data) for log in logs]
         con_contexto = all(log.user_id == user_id and log.request_id for log in logs)
-        session.delete(session.get(Category, cat_id))
-        session.commit()
 
     assert obtenidos == [
-        ("post.created", {"title": "Post auditado", "category_id": cat_id}),
-        ("post.updated", {"campos": ["title"]}),
-        ("post.deleted", {"title": "Editado"}),
+        ("dictamen.created", {"numero": f"{nro}/2026", "id_escrito": escrito_id}),
+        ("dictamen.updated", {"campos": ["nro_dictamen"]}),
+        ("dictamen.deleted", {"numero": f"{nro + 1}/2026", "id_escrito": escrito_id}),
     ]
     assert con_contexto
     assert acciones == ["create", "update", "delete"]

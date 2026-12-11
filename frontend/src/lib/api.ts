@@ -98,12 +98,6 @@ export function downloadUrl(attachmentId: number): string {
 }
 
 // Tipos
-export interface Category {
-  id: number
-  name: string
-  slug: string
-}
-
 export interface AuthorSummary {
   id: number
   name: string
@@ -115,35 +109,6 @@ export interface Attachment {
   content_type: string
   size: number
   created_at: string
-}
-
-export interface Comment {
-  id: number
-  body: string
-  created_at: string
-  author: AuthorSummary
-}
-
-export interface PostListItem {
-  id: number
-  title: string
-  created_at: string
-  author: AuthorSummary
-  category: Category
-  comments_count: number
-  attachments_count: number
-}
-
-export interface PostDetail {
-  id: number
-  title: string
-  content: string
-  created_at: string
-  updated_at: string
-  author: AuthorSummary
-  category: Category
-  comments: Comment[]
-  attachments: Attachment[]
 }
 
 export interface User {

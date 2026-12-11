@@ -18,7 +18,7 @@ from app.models import AuditLog
 def audit(session: Session, action: str, obj: Any | None = None, **data: Any) -> None:
     """Agrega un AuditLog a la sesión: se graba con el próximo commit del que llama.
 
-    `action` sigue la convención "<recurso>.<verbo en pasado>" (post.created, auth.login.failed).
+    `action` sigue la convención "<recurso>.<verbo en pasado>" (dictamen.created, auth.login.failed).
     Si `obj` todavía no tiene PK, se hace flush para obtenerla.
     """
     if not settings.AUDIT_CAMBIOS:

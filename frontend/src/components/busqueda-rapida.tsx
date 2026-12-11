@@ -13,10 +13,8 @@ import {
   Landmark,
   ListChecks,
   Loader2,
-  Newspaper,
   Search,
   ShieldCheck,
-  SquarePen,
   Tags,
   type LucideIcon,
 } from "lucide-react"
@@ -61,7 +59,6 @@ const PANTALLAS: Destino[] = [
     palabras: ["firmar", "pdf", "certificado", "token"],
   },
   { titulo: "Mis expedientes en PUMA", href: "/puma/mis-expedientes", icono: Landmark },
-  { titulo: "Posts", href: "/", icono: Newspaper, palabras: ["blog", "inicio"] },
   {
     titulo: "Temáticas",
     href: "/admin/tematicas",
@@ -88,7 +85,6 @@ const PANTALLAS: Destino[] = [
 const ACCIONES: Destino[] = [
   { titulo: "Nuevo expediente", href: "/expedientes/nuevo", icono: FolderPlus, palabras: ["crear"] },
   { titulo: "Redactar escrito", href: "/escritos/nuevo", icono: FilePlus, palabras: ["nuevo", "crear"] },
-  { titulo: "Nuevo post", href: "/posts/new", icono: SquarePen, palabras: ["crear", "blog"] },
 ]
 
 /** Cuántos expedientes recientes se ofrecen en la búsqueda (el resto, por UUID de PUMA). */

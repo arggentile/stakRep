@@ -29,7 +29,6 @@ class EscritoListOut(BaseModel):
     asunto: str
     destinatario: str
     estado: str
-    post_id: int | None
     created_at: Any
     updated_at: Any
     finalizado_at: Any | None
@@ -97,11 +96,8 @@ def listar_tipos() -> list[TipoOut]:
 def listar(
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
-    post_id: int | None = None,
 ) -> list[Escrito]:
     stmt = select(Escrito).where(Escrito.user_id == user.id).order_by(Escrito.updated_at.desc())  # type: ignore[attr-defined]
-    if post_id is not None:
-        stmt = stmt.where(Escrito.post_id == post_id)
     return list(session.exec(stmt).all())
 
 
@@ -110,7 +106,6 @@ async def crear(
     tipo: str = Form(...),
     asunto: str = Form(..., min_length=1, max_length=100),
     destinatario: str = Form(..., min_length=1, max_length=100),
-    post_id: int | None = Form(None),
     archivo: UploadFile | None = File(None),
     session: Session = Depends(get_session),
     user: User = Depends(get_current_user),
@@ -134,7 +129,6 @@ async def crear(
             tipo=tipo,
             asunto=asunto,
             destinatario=destinatario,
-            post_id=post_id,
             archivo_bytes=archivo_bytes,
             archivo_ext=archivo_ext,
             archivo_nombre=archivo_nombre,

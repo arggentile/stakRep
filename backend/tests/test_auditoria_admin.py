@@ -9,7 +9,7 @@ from sqlmodel import Session, delete
 
 from app.cli import hacer_admin
 from app.db import engine
-from app.models import AuditTrail, Category
+from app.models import AuditTrail, Escrito
 
 pytestmark = pytest.mark.audit
 
@@ -43,20 +43,16 @@ def admin_headers(client: TestClient) -> Iterator[dict[str, str]]:
     _borrar_trails("user", user_id)
 
 
-@pytest.fixture
-def categoria() -> Iterator[int]:
-    sufijo = uuid.uuid4().hex[:10]
+def _escrito_finalizado(user_id: int) -> int:
+    """Escrito para asignarle un dictamen. La fila la borra `_limpiar_db`; el trail, el test."""
     with Session(engine) as session:
-        cat = Category(name=f"Audit {sufijo}", slug=f"audit-{sufijo}")
-        session.add(cat)
+        esc = Escrito(
+            user_id=user_id, tipo="nota", asunto="A", destinatario="D", estado="finalizado"
+        )
+        session.add(esc)
         session.commit()
-        cat_id = cat.id
-    assert cat_id is not None
-    yield cat_id
-    with Session(engine) as session:
-        session.delete(session.get(Category, cat_id))
-        session.commit()
-    _borrar_trails("category", cat_id)
+        assert esc.id is not None
+        return esc.id
 
 
 def test_sin_auth_401(client: TestClient) -> None:
@@ -76,7 +72,7 @@ def test_me_informa_is_admin(client: TestClient, admin_headers: dict[str, str]) 
 
 def test_listar_requests_con_filtros(client: TestClient, admin_headers: dict[str, str]) -> None:
     headers, user_id, email = _registrar(client, "autor")
-    assert client.post("/categories", json={}, headers=headers).status_code == 422
+    assert client.post("/dictamenes", json={}, headers=headers).status_code == 422
 
     r = client.get(
         "/auditoria/requests",
@@ -85,55 +81,67 @@ def test_listar_requests_con_filtros(client: TestClient, admin_headers: dict[str
     )
     assert r.status_code == 200, r.text
     [entry] = r.json()
-    assert entry["path"] == "/categories"
+    assert entry["path"] == "/dictamenes"
     assert entry["status_code"] == 422
     assert entry["user"] == {"id": user_id, "name": "autor", "email": email}
     assert entry["cambios"] == 0 and entry["acciones"] == 0
 
     r = client.get(
-        "/auditoria/requests", params={"user_id": user_id, "path": "CATEGOR"}, headers=admin_headers
+        "/auditoria/requests", params={"user_id": user_id, "path": "DICTAM"}, headers=admin_headers
     )
     assert len(r.json()) == 1
 
 
-def test_detalle_con_cambios_y_acciones(
-    client: TestClient, admin_headers: dict[str, str], categoria: int
-) -> None:
+def test_detalle_con_cambios_y_acciones(client: TestClient, admin_headers: dict[str, str]) -> None:
     headers, user_id, _ = _registrar(client, "autor")
+    escrito_id = _escrito_finalizado(user_id)
+    nro = uuid.uuid4().int % 10**9 + 1
     r = client.post(
-        "/posts",
-        json={"title": "Auditado", "content": "Texto", "category_id": categoria},
+        "/dictamenes",
+        json={"anio": 2026, "nro_dictamen": nro, "id_escrito": escrito_id},
         headers=headers,
     )
     assert r.status_code == 201, r.text
-    post_id = str(r.json()["id"])
+    dictamen_id = str(r.json()["id"])
 
     [entry] = client.get(
-        "/auditoria/requests", params={"user_id": user_id, "path": "/posts"}, headers=admin_headers
+        "/auditoria/requests",
+        params={"user_id": user_id, "path": "/dictamenes"},
+        headers=admin_headers,
     ).json()
+    # El evento que deja en el log del escrito no cuenta: escritoevento no tiene trail.
     assert entry["cambios"] == 1 and entry["acciones"] == 1
 
     r = client.get(f"/auditoria/requests/{entry['request_id']}", headers=admin_headers)
     assert r.status_code == 200, r.text
     detalle = r.json()
     [trail] = detalle["trails"]
-    assert (trail["action"], trail["model"], trail["model_id"]) == ("create", "post", post_id)
-    assert trail["changes"]["title"] == [None, "Auditado"]
+    assert (trail["action"], trail["model"], trail["model_id"]) == (
+        "create",
+        "dictamen",
+        dictamen_id,
+    )
+    assert trail["changes"]["nro_dictamen"] == [None, nro]
     assert trail["user"]["id"] == user_id
     [log] = detalle["logs"]
-    assert log["action"] == "post.created"
+    assert log["action"] == "dictamen.created"
 
     cambios = client.get(
-        "/auditoria/cambios", params={"model": "post", "model_id": post_id}, headers=admin_headers
+        "/auditoria/cambios",
+        params={"model": "dictamen", "model_id": dictamen_id},
+        headers=admin_headers,
     ).json()
     assert [c["action"] for c in cambios] == ["create"]
     acciones = client.get(
-        "/auditoria/acciones", params={"action": "post", "model_id": post_id}, headers=admin_headers
+        "/auditoria/acciones",
+        params={"action": "dictamen", "model_id": dictamen_id},
+        headers=admin_headers,
     ).json()
-    assert [a["action"] for a in acciones] == ["post.created"]
-    assert "post" in client.get("/auditoria/cambios/modelos", headers=admin_headers).json()
+    assert [a["action"] for a in acciones] == ["dictamen.created"]
+    assert "dictamen" in client.get("/auditoria/cambios/modelos", headers=admin_headers).json()
 
-    assert client.delete(f"/posts/{post_id}", headers=headers).status_code == 204
+    assert client.delete(f"/dictamenes/{dictamen_id}", headers=headers).status_code == 204
+    _borrar_trails("escrito", escrito_id)
 
 
 def test_detalle_inexistente_404(client: TestClient, admin_headers: dict[str, str]) -> None:

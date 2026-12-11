@@ -120,7 +120,6 @@ async def crear_escrito(
     tipo: str,
     asunto: str,
     destinatario: str,
-    post_id: int | None = None,
     archivo_bytes: bytes | None = None,
     archivo_ext: str | None = None,
     archivo_nombre: str | None = None,
@@ -149,7 +148,6 @@ async def crear_escrito(
         tipo=tipo,
         asunto=asunto,
         destinatario=destinatario,
-        post_id=post_id,
         estado="borrador",
         referencia="",  # se completa con el id abajo
         doc_key="",
