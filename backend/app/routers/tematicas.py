@@ -16,6 +16,7 @@ from app.schemas import TematicaCreate, TematicaOut, TematicaUpdate
 router = APIRouter(prefix="/tematicas", tags=["tematicas"])
 
 DESCRIPCION_DUPLICADA = "Ya existe una temática con esa descripción"
+EN_USO = "No se puede borrar la temática: hay movimientos que la usan"
 
 
 def _buscar(session: Session, tematica_id: int) -> Tematica:
@@ -111,4 +112,9 @@ def borrar_tematica(
     tematica = _buscar(session, tematica_id)
     audit(session, "tematica.deleted", tematica, descripcion=tematica.descripcion)
     session.delete(tematica)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as e:
+        # FK RESTRICT desde movimientoexpediente.
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, EN_USO) from e

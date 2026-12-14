@@ -45,6 +45,11 @@ _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I
 )
 
+# Identifica a este sistema ante PUMA (`origen_aplicacion` en envíos y consultas).
+ORIGEN_APLICACION = "CHOIQUE"
+# Rol con el que este sistema presenta escritos (`rol_origen`): siempre defensor.
+ROL_ORIGEN = "DEFENSOR"
+
 # run_mode de la app -> prefijo de los servicios en el gateway de PUMA.
 _PREFIJOS = {"local": "test", "dev": "test", "prod": "prod"}
 
@@ -53,10 +58,30 @@ class PumaError(RuntimeError):
     """Base de todos los errores del cliente PUMA.
 
     `url` es la URL consultada con la apikey enmascarada (None si el error ocurrió antes
-    de armar la consulta: validación o configuración).
+    de armar la consulta: validación o configuración). Si PUMA llegó a responder,
+    `status_code` y `respuesta` (el body: JSON parseado o texto) quedan disponibles.
     """
 
     url: str | None = None
+    status_code: int | None = None
+    respuesta: Any = None
+
+    @property
+    def mensaje_puma(self) -> str | None:
+        """Mensaje de error que mandó PUMA en el body (`data.message` o `message`).
+
+        Port de `handleGuzzleExceptionEnvioSimple`: el ingreso simple responde los errores
+        como `{success: false, data: {message: ...}}`.
+        """
+        r = self.respuesta
+        if not isinstance(r, dict):
+            return None
+        data = r.get("data")
+        for fuente in (data if isinstance(data, dict) else {}, r):
+            mensaje = fuente.get("message")
+            if isinstance(mensaje, str) and mensaje.strip():
+                return mensaje.strip()
+        return None
 
 
 class PumaConfigError(PumaError):
@@ -83,6 +108,7 @@ class PumaServidorError(PumaError):
 class PumaRespuesta:
     datos: Any
     url: str  # URL consultada, con la apikey enmascarada
+    status_code: int = 200
 
 
 def url_sin_apikey(url: httpx.URL | str) -> str:
@@ -103,6 +129,7 @@ class PumaClient:
         api_key: str,
         run_mode: str = "local",
         organismos_url: str = "",
+        empleados_url: str = "",
         timeout: float = 20.0,
         ca_bundle: str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -113,6 +140,9 @@ class PumaClient:
         organismos_url = organismos_url.strip().rstrip("/")
         if organismos_url and not organismos_url.lower().startswith("https://"):
             raise ValueError("PUMA_ORGANISMOS_URL debe usar https://")
+        empleados_url = empleados_url.strip().rstrip("/")
+        if empleados_url and not empleados_url.lower().startswith("https://"):
+            raise ValueError("PUMA_EMPLEADOS_URL debe usar https://")
         if run_mode not in _PREFIJOS:
             raise ValueError(f"PUMA_RUN_MODE inválido: {run_mode!r} (local, dev o prod)")
 
@@ -122,6 +152,8 @@ class PumaClient:
         # Organismos (secretarías, juzgados...) viven en otro servicio de PUMA ("principal"),
         # fuera del gateway de expedientes: la URL completa se configura aparte.
         self.organismos_url = organismos_url
+        # Empleados (personas que firman) viven en el servicio "persona": URL completa aparte.
+        self.empleados_url = empleados_url
 
         # Verificación TLS siempre activa; ca_bundle solo agrega una CA propia.
         verify: ssl.SSLContext | bool = (
@@ -217,6 +249,95 @@ class PumaClient:
             self.organismos_url, {"descripcion": descripcion, "page": page}, "organismos"
         )
 
+    async def empleados(
+        self,
+        apellido_nombre: str | None = None,
+        numero: str | None = None,
+        page: int | None = None,
+    ) -> PumaRespuesta:
+        """Busca empleados (personas de PUMA) por apellido y nombre o por número.
+
+        Se usa para elegir los firmantes del envío simple. No depende de la persona.
+        """
+        if not self.empleados_url:
+            raise PumaConfigError("La búsqueda de empleados de PUMA no está configurada")
+        apellido_nombre = (apellido_nombre or "").strip() or None
+        numero = (numero or "").strip() or None
+        if apellido_nombre is None and numero is None:
+            raise PumaValidacionError("Indicá apellido y nombre o número")
+        return await self._get_url(
+            self.empleados_url,
+            {"apellido_nombre": apellido_nombre, "numero": numero, "page": page},
+            "empleados",
+        )
+
+    async def organismos_habilitados(
+        self, id_expediente: str, expand: str | None = None
+    ) -> PumaRespuesta:
+        """Organismos ante los que se puede presentar un escrito en el expediente.
+
+        Port de `organismosHabilitados`. Responde `{success, data: [{id_organismo,
+        descripcion}]}` (lista completa, sin paginar). No depende de la persona.
+        """
+        self._validar_expediente(id_expediente)
+        return await self._get(
+            "organismos-habilitados",
+            "organismos-habilitados",
+            {
+                "id_expediente": id_expediente,
+                "origen_aplicacion": ORIGEN_APLICACION,
+                "expand": expand,
+            },
+            recurso="expediente-movimiento",
+        )
+
+    async def tipos_movimientos_by_organismo(
+        self,
+        id_expediente: str,
+        id_organismo: str,
+        id_persona: UUID | str,
+        expand: str | None = None,
+    ) -> PumaRespuesta:
+        """Tipos de movimiento (escrito) que se pueden presentar ante el organismo.
+
+        Port de `tiposMovimientosByOrganismo`. `id_persona` va como `id_persona_creacion`;
+        `rol_origen` es siempre `ROL_ORIGEN`.
+        """
+        self._validar_persona(id_persona)
+        self._validar_expediente(id_expediente)
+        if not id_organismo.strip():
+            raise PumaValidacionError("id_organismo nulo")
+        return await self._get(
+            "tipos-movimiento",
+            "tipos-movimientos-by-organismo",
+            {
+                "id_expediente": id_expediente,
+                "id_organismo": id_organismo.strip(),
+                "rol_origen": ROL_ORIGEN,
+                "id_persona_creacion": id_persona,
+                "origen_aplicacion": ORIGEN_APLICACION,
+                "expand": expand,
+            },
+            recurso="expediente-movimiento",
+        )
+
+    async def ingreso_simple(
+        self, data: dict[str, Any], expand: str | None = None
+    ) -> PumaRespuesta:
+        """Envío simple: POST JSON a `expediente-movimiento/ingreso-simple`.
+
+        Port de `enviarIngresoSimple`. El body lo arma `app.puma.envios`; acá solo se manda.
+        """
+        if not self.base_url:
+            raise PumaConfigError("El servicio PUMA no está configurado")
+        return await self._request(
+            "POST",
+            self.url("ingreso-simple", "ingreso-simple", recurso="expediente-movimiento"),
+            {"expand": expand},
+            "ingreso-simple",
+            json=data,
+        )
+
     # ------------------------------------------------------------------
     # Internos
     # ------------------------------------------------------------------
@@ -230,19 +351,31 @@ class PumaClient:
         if not id_expediente or not str(id_expediente).strip():
             raise PumaValidacionError("id_expediente nulo")
 
-    def url(self, servicio: str, ruta: str) -> str:
+    def url(self, servicio: str, ruta: str, recurso: str = "expediente") -> str:
         return (
             f"{self.base_url}/{self.prefijo}-expjud-choique-{servicio}"
-            f"/expjud/api/v1/expediente/{ruta}"
+            f"/expjud/api/v1/{recurso}/{ruta}"
         )
 
-    async def _get(self, servicio: str, ruta: str, params: dict[str, Any]) -> PumaRespuesta:
+    async def _get(
+        self, servicio: str, ruta: str, params: dict[str, Any], recurso: str = "expediente"
+    ) -> PumaRespuesta:
         if not self.base_url:
             raise PumaConfigError("El servicio PUMA no está configurado")
-        return await self._get_url(self.url(servicio, ruta), params, ruta)
+        return await self._get_url(self.url(servicio, ruta, recurso), params, ruta)
 
     async def _get_url(self, base: str, params: dict[str, Any], ruta: str) -> PumaRespuesta:
         """GET a `base` con `params` + apikey. `ruta` solo identifica el llamado en los logs."""
+        return await self._request("GET", base, params, ruta)
+
+    async def _request(
+        self,
+        method: str,
+        base: str,
+        params: dict[str, Any],
+        ruta: str,
+        json: Any = None,
+    ) -> PumaRespuesta:
         if not self._api_key:
             raise PumaConfigError("El servicio PUMA no está configurado")
 
@@ -251,14 +384,20 @@ class PumaClient:
         query["apikey"] = self._api_key
         url = httpx.URL(base, params=query)
         visible = url_sin_apikey(url)
-        logger.info("PUMA GET %s", visible)
+        logger.info("PUMA %s %s", method, visible)
 
-        def error(exc: PumaError) -> PumaError:
+        def error(exc: PumaError, r: httpx.Response | None = None) -> PumaError:
             exc.url = visible
+            if r is not None:
+                exc.status_code = r.status_code
+                try:
+                    exc.respuesta = r.json()
+                except ValueError:
+                    exc.respuesta = r.text[:2000] or None
             return exc
 
         try:
-            r = await self._http.get(url)
+            r = await self._http.request(method, url, json=json)
         except httpx.TimeoutException as e:
             logger.warning("PUMA timeout en %s", ruta)
             raise error(PumaServidorError("PUMA no respondió a tiempo")) from e
@@ -268,15 +407,15 @@ class PumaClient:
 
         if r.status_code >= 500:
             logger.warning("PUMA %s respondió %s", ruta, r.status_code)
-            raise error(PumaServidorError(f"PUMA respondió {r.status_code}"))
+            raise error(PumaServidorError(f"PUMA respondió {r.status_code}"), r)
         if r.status_code >= 400:
             logger.info("PUMA %s respondió %s", ruta, r.status_code)
-            raise error(PumaClienteError(r.status_code, f"PUMA respondió {r.status_code}"))
+            raise error(PumaClienteError(r.status_code, f"PUMA respondió {r.status_code}"), r)
 
         try:
-            return PumaRespuesta(datos=r.json(), url=visible)
+            return PumaRespuesta(datos=r.json(), url=visible, status_code=r.status_code)
         except ValueError as e:
-            raise error(PumaServidorError("PUMA devolvió una respuesta que no es JSON")) from e
+            raise error(PumaServidorError("PUMA devolvió una respuesta que no es JSON"), r) from e
 
 
 # ----------------------------------------------------------------------
@@ -292,6 +431,7 @@ def init_puma_client() -> PumaClient:
         api_key=settings.PUMA_API_KEY,
         run_mode=settings.PUMA_RUN_MODE,
         organismos_url=settings.PUMA_ORGANISMOS_URL,
+        empleados_url=settings.PUMA_EMPLEADOS_URL,
         timeout=settings.PUMA_TIMEOUT,
         ca_bundle=settings.PUMA_CA_BUNDLE or None,
     )

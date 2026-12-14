@@ -1,0 +1,340 @@
+ 
+public function enviarIngresoSimple($data, $expand = null, $forceError = false) {
+        $client = $this->_client;
+        try {
+            $api_key = $this->api_key;
+            $params_expand = ($expand == null) ? "" : "&expand=$expand" ;
+            $params = "apikey=$api_key$params_expand";
+            $options = ['json' => $data];
+            $request = $this->base_uri.'/'.$this->runMode().'-expjud-choique-ingreso-simple/expjud/api/v1/expediente-movimiento/ingreso-simple?'.$params;
+            \Yii::error("Enviar [ingreso-simple -> " . $request . "]");
+            \Yii::error(\yii\helpers\VarDumper::dumpAsString(json_encode($options)));
+            $response = $client->request('POST', $request, $options);
+            return json_decode($response->getBody()->getContents(), true);
+        } catch (\GuzzleHttp\Exception\ServerException $e) {
+            return $this->handleGuzzleExceptionEnvioSimple($e, 'ServerException');
+        } catch (\GuzzleHttp\Exception\ClientException $e) {
+            return $this->handleGuzzleExceptionEnvioSimple($e, 'ClientException');
+        } catch (\yii\base\Exception $e) {
+            \Yii::$app->getModule('audit')->data('Exception', \yii\helpers\VarDumper::dumpAsString($e));
+            return [
+                'success' => false,
+                'data' => [],
+                'message' => 'Error inesperado: ' . $e->getMessage()
+            ];
+        } catch (\Throwable $e) {
+            \Yii::$app->getModule('audit')->data('Exception', \yii\helpers\VarDumper::dumpAsString($e));
+            return [
+                'success' => false,
+                'data' => [],
+                'message' => 'Error inesperado: ' . $e->getMessage()
+            ];
+        }
+    }
+
+    /**
+     * Ojo que para envio simple contesta de esta manera, hay que ver si otros contestan igualmente estructurado en $parsedBody['data']
+     */
+    private function handleGuzzleExceptionEnvioSimple($e, $type) {
+        $response = $e->getResponse();
+        $bodyContent = $response ? $response->getBody()->getContents() : '';
+
+        // Intentamos decodificar el JSON que viene del servidor remoto
+        $parsedBody = json_decode($bodyContent, true);
+
+        \Yii::$app->getModule('audit')->data($type, \yii\helpers\VarDumper::dumpAsString([
+            'message' => $e->getMessage(),
+            'response_body' => $bodyContent
+        ]));
+
+        // Si el servidor devolvió un JSON estructurado, lo usamos
+        if (json_last_error() === JSON_ERROR_NONE && is_array($parsedBody)) {
+            return [
+                'success' => false,
+                'data' => $parsedBody['data'] ?? $parsedBody,
+                'message' => 'Puma: '.$parsedBody['data']['message'] ?? 'Error en el servidor remoto.'
+            ];
+        }
+
+        // Si no es un JSON válido, caemos en el mensaje por defecto
+        return [
+            'success' => false,
+            'data' => [],
+            'message' => $e->getMessage()
+        ];
+    }
+
+public function actionEnvioSimple($id = null, $id_proc = null, $id_movimiento_multimedia = null){
+        try{
+            if ($id){
+                $modeloInicioExpedientePuma = \app\models\InicioExpedientePuma::findOne(['id' => $id]);
+                if (!$modeloInicioExpedientePuma)
+                    throw new SHEException('Error: no se encontró el modelo a editar');
+
+                $id_proc = $modeloInicioExpedientePuma->id_proceso;
+            }
+            if (!$id_proc)
+                throw new SHEException('Hubo un error, parametros faltantes');
+            //--------------------------------------------------
+            $modelProceso = \app\models\Proceso::findOne(['id' => $id_proc]);
+            if (!$modelProceso)
+                throw new SHEException('Error: no se encontró el modeloProceso buscado');
+
+            $ingresoSimpleForm = new \app\modules\gestion\forms\IngresoSimpleForm();
+            //if (!$modelProceso->nro_expediente_camara)
+            //    throw new SHEException('Error: el proceso no tiene definido el número de expediente puma');
+
+            $id_expediente = $modelProceso->nro_expediente_camara;
+            //--------------------------------------------------
+            $data['accion'] = ['guardar' => 'Guardar Borrador', 'enviar' => 'Enviar a Puma'];
+            //--------------------------------------------------
+            $data['multimediasFirmados'] = [];
+            $data['multimediasAdjuntos'] = [];
+            if ($id_movimiento_multimedia){
+                $modeloMovimientoMultimedia = \app\models\ProcesoMovimientoMultimedia::findOne(['id' => $id_movimiento_multimedia]);
+
+                if (!$modeloMovimientoMultimedia || !$modeloMovimientoMultimedia->multimedia)
+                    throw new SHEException('Error: no se encontró el modelo del movimiento');
+
+                $data['multimediasFirmados'] = [$modeloMovimientoMultimedia->multimedia];
+            }
+
+            if ($modeloInicioExpedientePuma ){
+                $multimediaExpedientePuma = $modeloInicioExpedientePuma->inicioExpedientePumaMultimedia;
+
+                forEach($multimediaExpedientePuma as $mf){
+                    //var_dump($mf->tipo);
+                    if ($mf->tipo==self::ARCHIVO_DIGITAL){
+                        $data['multimediasFirmados'] = [$mf->multimedia];
+                    }
+                    if ($mf->tipo==self::ARCHIVO_ADJUNTO){
+                        $data['multimediasAdjuntos'][] = $mf->multimedia;
+                    }
+                }
+            }
+            //--------------------------------------------------
+            //--------------------------------------------------
+            $ingresoSimpleForm->accion = 'guardar';
+
+            $data['escritos'] = [];
+            if ($modeloMovimientoMultimedia){
+                $ingresoSimpleForm->descripcion = $modeloMovimientoMultimedia->procesoMovimiento->descripcion;
+                $losFirmantes = $modeloMovimientoMultimedia->procesoMovimiento->usuarioFirmante;
+                $losFirmantesPuma = [];
+                if ($losFirmantes){
+                    foreach ($losFirmantes as $firmante){
+                        $losFirmantesPuma[] = User::getPumaUserFromId($firmante->id);
+                    }
+                    $ingresoSimpleForm->id_persona_puma = $losFirmantesPuma;
+                }
+            }
+            if ($modeloInicioExpedientePuma){
+                $ingresoSimpleForm->descripcion = $modeloMovimientoMultimedia->procesoMovimiento->descripcion;
+                $ingresoSimpleForm->id = $modeloInicioExpedientePuma->id;
+                $json = json_decode($modeloInicioExpedientePuma->json);
+                $ingresoSimpleForm->id_organismo = $json->ExpedienteMovimiento->id_organismo;
+                $ingresoSimpleForm->id_tipo_escrito = $json->ExpedienteMovimiento->id_tipo_movimiento;
+                $ingresoSimpleForm->id_persona_puma = array_values(\yii\helpers\ArrayHelper::map($json->ExpedienteMovimientoFirmante, 'id_persona', 'id_persona'));
+                $ingresoSimpleForm->descripcion = $json->ExpedienteMovimiento->descripcion;
+                $ingresoSimpleForm->pronto_despacho = $json->ExpedienteMovimiento->pronto_despacho;
+                $ingresoSimpleForm->accion = $modeloInicioExpedientePuma && $modeloInicioExpedientePuma->id_transaccion ? 'enviar' : 'guardar';
+                $ingresoSimpleForm->id_proceso_inicial = $modeloInicioExpedientePuma->id_proceso;
+
+                $escritosTmp = $this->actionTipoMovimientoByOrganismoApi($id_expediente, $ingresoSimpleForm->id_organismo, $ingresoSimpleForm->id_persona_puma);
+                $data['escritos'] = \yii\helpers\ArrayHelper::map( $escritosTmp, 'id_tipo_movimiento', 'descripcion');
+            }
+
+            if ($modelProceso){
+                $ingresoSimpleForm->id_proceso_inicial = $modelProceso->id;
+            }
+
+            $repuestaOrganismos = \Yii::$app->servicePuma->organismosHabilitados($id_expediente, 'CHOIQUE', null, false);
+            if ($repuestaOrganismos['success']){
+                    $data['organismos'] = \yii\helpers\ArrayHelper::map( $repuestaOrganismos['data'], 'id_organismo', 'descripcion');
+                }else{
+                    $data['organismos'] = [];
+                    $ingresoSimpleForm->addError('id_organismo', "Error: momentáneamente no se pueden cargar los organismos de puma");
+            }
+
+            $usuariosFirmantes = \app\models\User::getUsuariosDeMisOrganismosFirmantes();
+            $responsables = \yii\helpers\ArrayHelper::map( $usuariosFirmantes->all(), 'id_persona_oju', 'profile.name');
+            $data['firmantes'] = $responsables;
+
+            if (Yii::$app->request->isPost){
+
+                $post = Yii::$app->request->post('IngresoSimple');
+                $post['id_expediente'] = $id_expediente;
+
+                $ingresoSimpleForm->load(Yii::$app->request->post());
+
+                //--------------------------------------------------Archivo firmado--------------------------------------------------
+                $archivoFirmado = [];
+                $signed_file = UploadedFile::getInstanceByName('signed_file');  // siempre tiene prioridad lo que sube el usuario
+                if ($signed_file){
+                        $archivoJson = $this->getArchivoFromSingleUploadedInstance($signed_file);
+
+                        if (!$archivoJson['result'])
+                            throw new SHEException('Hubo un error al procesar el archivo firmado de UploadedInstance');
+
+                        $archivoFirmado = $archivoJson['data'];
+
+                    }else{
+                        //--------------------------- vino por parámetro el archivo como nuevo ingreso simple ------------------
+                        if ($modeloMovimientoMultimedia && !$modeloInicioExpedientePuma){
+                            $modelMultimedia = $modeloMovimientoMultimedia->multimedia;
+                            $archivoJson = $this->getArchivoFromModelMultimedia($modelMultimedia);
+                            if (!$archivoJson['result'])
+                                throw new SHEException('Hubo un error al procesar el archivo firmado de Origen movimientoMultimedia');
+
+                            $archivoFirmado = $archivoJson['data'];
+                        }
+                        //--------------------------- vino por parámetro el archivo como nuevo ingreso simple ------------------
+                        //--------------------------- vino por editar un ingreso simple ------------------
+                        // esto está definido solo para la edición
+                        //if ($modeloInicioExpedientePuma){
+                        //    $archivoJson = $this->getArchivoFromModelIngresoSimpleMultimedia($modeloInicioExpedientePuma->inicioExpedientePumaMultimedia, self::ARCHIVO_DIGITAL);
+                        //}
+                        //if (!$archivoJson['result'])
+                        //    throw new SHEException('Hubo un error al procesar el archivo firmado');
+                        //
+                        //    $archivoFirmado = $archivoJson['data'];
+                        //}
+                        //--------------------------- vino por editar un ingreso simple ------------------
+                }
+
+                //--------------------------------------------------Archivo firmado--------------------------------------------------
+                //--------------------------------------------------Archivo adjunto--------------------------------------------------
+                $archivos_adjuntos = UploadedFile::getInstancesByName('archivos_adjuntos');
+                $archivosAdjuntos = [];
+                //---------------------------- doy prioridad a archivos adjuntados por el usuario, sino, uso los que ya estuvieran subidos para el caso de editar
+                if (!empty($archivos_adjuntos)){
+                        foreach ($archivos_adjuntos as $file){
+                            $archivoJson = $this->getArchivoFromSingleUploadedInstance($file);
+                            if (!$archivoJson['result'])
+                                throw new SHEException('Hubo un error al procesar el archivo adjunto');
+
+                            // -------- vino por parámetro, usaron el citroen del movimiento  ----- (VER COMO JUEGA ESTO EDITANDO EL MOVIMIETO DE ENVIO INGRESO SIMPLE)
+                            $archivosAdjuntos[] = $archivoJson['data'];
+                        }
+                    }else{
+                        //if ($modeloInicioExpedientePuma){
+                        //    $archivoJson = $this->getArchivoFromModelIngresoSimpleMultimedia($modeloInicioExpedientePuma->inicioExpedientePumaMultimedia, self::ARCHIVO_ADJUNTO);
+                        //    if (!$archivoJson['result'])
+                        //        throw new SHEException('Hubo un error al procesar el archivo adjuntos');
+                        //
+                        //    $archivosAdjuntos = $archivoJson['data'];
+
+                        //-----------------------------------------------
+                }
+                //--------------------------------------------------Archivo adjunto--------------------------------------------------
+
+                // configuro id_organismo_con_acceso dependiendo del tipo de proceso
+                $post['id_organismo_con_acceso'] = $modelProceso->getOrganismoConAccesoProcesoBased();
+
+                $respuestaJson = $this->getArmarJsonFromPost($post, $archivoFirmado, $archivosAdjuntos);
+                if (!$respuestaJson['result'])
+                    throw new SHEException('Error: '.$respuestaJson['message']);
+
+
+                //------------------ guardo la entidad InicioTramitePuma -----------------
+                $atrJson = $respuestaJson['data'];
+                $atrJson['ExpedienteMovimiento']['Archivo'] = null;
+                $atrJson['ArchivosAdjuntos'] = null;
+
+                $attributes['id_proceso'] = $modelProceso->id;
+                $attributes['json'] = json_encode($atrJson);
+                $attributes['id_expediente_puma'] = $id_expediente;
+
+                $attributes['descripcion'] = $post['descripcion'];
+                $firmantes = [];
+                if ($ingresoSimpleForm->id_persona_puma){
+                    foreach ($ingresoSimpleForm->id_persona_puma as $firmantePuma) {
+                        $attributes['id_usuario_firmante'][] = User::getModelUserFromPumaId($firmantePuma)->id;
+                    }
+                }
+
+                if ($modeloInicioExpedientePuma)
+                    $attributes['id'] = $modeloInicioExpedientePuma->id;
+
+                if (!$modeloInicioExpedientePuma){
+                        $responseSave = Yii::$app->serviceInicioExpedientePuma->alta($attributes, $archivoFirmado, $archivosAdjuntos);
+                    }else{
+                        $responseSave = Yii::$app->serviceInicioExpedientePuma->editar($attributes, $archivoFirmado, $archivosAdjuntos);
+                }
+                if (!$responseSave['result'])
+                    throw new SHEException ('hubo un error al guardar');
+
+                $attributes['id'] = $responseSave['model']->id;
+
+                if ($ingresoSimpleForm->accion == 'enviar'){
+
+                        // Leo todo lo guardado y armo los archivos
+                        $modeloInicioExpedientePumaActualizado = \app\models\InicioExpedientePuma::findOne(['id' => $attributes['id']]);
+
+                        $respuestaJson['data']['ExpedienteMovimiento']['id_transaccion'] = $modeloInicioExpedientePumaActualizado->id_movimiento;
+
+                        //------------------------- firmado ----------------------------
+                        $archivoJson = $this->getArchivoFromModelIngresoSimpleMultimedia($modeloInicioExpedientePumaActualizado->inicioExpedientePumaMultimedia, self::ARCHIVO_DIGITAL);
+                        if (!$archivoJson['result'])
+                            throw new SHEException('Hubo un error al procesar el archivo firmado');
+
+                        $respuestaJson['data']['ExpedienteMovimiento']['Archivo'] = $archivoJson['data'];
+
+                        //------------------------- adjuntos ----------------------------
+                        $archivoJson = $this->getArchivoFromModelIngresoSimpleMultimedia($modeloInicioExpedientePumaActualizado->inicioExpedientePumaMultimedia, self::ARCHIVO_ADJUNTO);
+                        if (!$archivoJson['result'])
+                            throw new SHEException('Hubo un error al procesar el archivo adjuntos');
+
+                        $respuestaJson['data']['ArchivosAdjuntos'] = $archivoJson['data'];
+
+                        $responseEnvio= \Yii::$app->servicePuma->enviarIngresoSimple($respuestaJson['data'], null, false);
+                        if(!$responseEnvio['success'])
+                            throw new SHEException('Error '.$responseEnvio['message']);
+
+                        if (isset($responseEnvio['data']) && isset($responseEnvio['data']['id_expediente_movimiento'])){
+                            $attributes['id_transaccion'] = $responseEnvio['data']['id_expediente_movimiento'];
+                            $responseSent = Yii::$app->serviceInicioExpedientePuma->editar($attributes, [], []);
+                            if (!$responseSent['result'])
+                                throw new SHEException('Error al actualizar el envío simple con el id recibido de puma');
+                        }
+                        // actualizo el estado del movimiento
+                        $responseMovimiento = Yii::$app->serviceProcesoMovimiento->editar([
+                                                                                            //'id' => $modeloInicioExpedientePuma->id_movimiento,
+                                                                                            'id' => $responseSave['model']->id_movimiento,
+                                                                                            'id_estado' => \app\models\Estado::PRESENTADO_FINALIZADO,
+                                                                                        ], [], []);
+                        if (!$responseMovimiento['result'])
+                            throw new SHEException('Error al actualizar el movimiento');
+
+                        Yii::$app->session->setFlash('success', 'Envío exitoso');
+                        return $this->redirect(['/gestion/proceso/view', 'id' => $ingresoSimpleForm->id_proceso_inicial]);
+
+
+                    }else{
+                        Yii::$app->session->setFlash('success', 'Guardado exitosamente');
+                        return $this->redirect(['envio-simple', 'id' => $responseSave['model']->id]);
+                }
+            }
+
+        } catch (Exception $ex) {
+            SHEException::registrarLogs($ex, 'catchedexc');
+            $ingresoSimpleForm->addError('id', $ex->getMessage());
+            Yii::$app->session->setFlash('error', $ex->getMessage());
+        }
+
+        $resultJs = Yii::$app->getAssetManager()->publish('@app/modules/gestion/js/ingreso-simple.js');
+        $this->getView()->registerJsFile('@web'. $resultJs[1], [ 'depends' => [\yii\web\JqueryAsset::className()], 'position' => \yii\web\View::POS_END]);
+
+        return $this->render('_escrito_simple_form', [
+                    'data' => $data,
+                    'ingresoSimpleForm' => $ingresoSimpleForm,
+                    'idExpediente' => $id_expediente,
+                    'enviado' => $modeloInicioExpedientePuma && $modeloInicioExpedientePuma->id_transaccion ? true : false,
+                    'codigoPuma' => $modelProceso->nro_expediente_camara,
+                    'modelProceso' => $modelProceso,
+                ]);
+
+    }
+
+
+

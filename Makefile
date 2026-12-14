@@ -18,6 +18,11 @@ DC    := docker compose
 help:  ## Lista todos los comandos disponibles
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST) | sort
 
+.PHONY: debug
+debug:  ## Backend con debugpy en :5678 (en VS Code: F5 -> "Backend (Docker)"). Sin reload
+	$(DC) -f docker-compose.yml -f docker-compose.debug.yml up -d --force-recreate backend
+	@echo ">>> Conectá VS Code al puerto 5678. Tras cambiar código: make debug de nuevo."
+
 .PHONY: up
 up: check-env  ## Levanta todo el stack en segundo plano (espera a ONLYOFFICE listo)
 	@echo ">>> Levantando stack. ONLYOFFICE tarda ~2:30 min la primera vez."

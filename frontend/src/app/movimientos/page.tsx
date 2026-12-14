@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label, Select } from "@/components/ui/input"
 import { ColumnaOrdenable, DataTable, Paginacion } from "@/components/data-table"
+import { CatalogosMovimiento } from "@/components/movimientos/catalogos-movimiento"
 
 const PAGE_SIZE = 20
 
@@ -63,7 +64,12 @@ const columnas: ColumnDef<Movimiento>[] = [
   {
     accessorKey: "descripcion",
     header: "Descripción",
-    cell: ({ row }) => <p className="max-w-md whitespace-pre-line">{row.original.descripcion}</p>,
+    cell: ({ row }) => (
+      <div className="max-w-md">
+        <p className="whitespace-pre-line">{row.original.descripcion}</p>
+        <CatalogosMovimiento movimiento={row.original} />
+      </div>
+    ),
   },
   {
     id: "destinatario",

@@ -1,4 +1,5 @@
 """Esquemas Pydantic de request/response (separados de los modelos de DB)."""
+
 """
 Define las estructuras de datos que entran (requests) y salen (responses) de la API, separadas de las tablas 
 de la base de datos para validar formatos y evitar exponer datos sensibles (como hashes de contraseñas).
@@ -9,14 +10,15 @@ from typing import Annotated, Self
 from uuid import UUID
 
 from pydantic import (
-    UUID4,            # Valida específicamente UUID versión 4
-    AwareDatetime,    # Exige que la fecha/hora incluya zona horaria (ej. -03:00 o Z)
-    BaseModel,        # Clase base de Pydantic para validación y serialización
-    EmailStr,         # Valida formato de correo electrónico
-    Field,            # Define restricciones (largo mínimo/máximo, mayor que, valores por defecto)
-    StringConstraints,# Restricciones reutilizables para cadenas de texto
+    UUID4,  # Valida específicamente UUID versión 4
+    AwareDatetime,  # Exige que la fecha/hora incluya zona horaria (ej. -03:00 o Z)
+    BaseModel,  # Clase base de Pydantic para validación y serialización
+    EmailStr,  # Valida formato de correo electrónico
+    Field,  # Define restricciones (largo mínimo/máximo, mayor que, valores por defecto)
+    StringConstraints,  # Restricciones reutilizables para cadenas de texto
     model_validator,  # Decorador para validaciones que involucran varios campos a la vez
 )
+
 
 # ---------- Auth ----------
 class UserRegister(BaseModel):
@@ -40,6 +42,7 @@ class UserOut(BaseModel):
     email: EmailStr
     name: str
     is_admin: bool
+    id_persona_puma: UUID | None = None  # la propia: firmante por defecto en envíos a PUMA
     created_at: datetime
 
 
@@ -113,6 +116,10 @@ class MovimientoExpedienteBase(BaseModel):
     # Organismo de PUMA (GET /puma/organismos) y su descripción, tal como vino de PUMA.
     id_secretaria: UUID | None = None
     secretaria: str | None = Field(default=None, max_length=500)
+    # Catálogos: GET /objetos-pronunciamiento, /tematicas, /criterios-actuacion.
+    id_objeto_pronunciamiento: int | None = Field(default=None, gt=0)
+    id_tematica: int | None = Field(default=None, gt=0)
+    id_criterio_actuacion: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _secretaria_completa(self) -> Self:
@@ -137,6 +144,10 @@ class MovimientoExpedienteUpdate(BaseModel):
     id_destinatario: int | None = Field(default=None, gt=0)
     id_secretaria: UUID | None = None
     secretaria: str | None = Field(default=None, max_length=500)
+    # null explícito = quitar el valor.
+    id_objeto_pronunciamiento: int | None = Field(default=None, gt=0)
+    id_tematica: int | None = Field(default=None, gt=0)
+    id_criterio_actuacion: int | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def _sin_null_en_obligatorios(self) -> Self:
@@ -191,14 +202,24 @@ class ExpedienteDeMovimientoOut(BaseModel):
     caratula: str | None
 
 
+class ItemCatalogoOut(BaseModel):
+    """Ítem de catálogo (temática, criterio, objeto de pronunciamiento) dentro de otra respuesta."""
+
+    id: int
+    descripcion: str
+
+
 class MovimientoExpedienteDetalleOut(MovimientoExpedienteOut):
     estado: EstadoMovimientoOut
     escrito: EscritoVinculadoOut | None
     destinatario: AuthorSummary | None
     expediente: ExpedienteDeMovimientoOut
+    objeto_pronunciamiento: ItemCatalogoOut | None
+    tematica: ItemCatalogoOut | None
+    criterio_actuacion: ItemCatalogoOut | None
 
 
-# ---------- Catálogos (temáticas, criterios de actuación) ----------
+# ---------- Catálogos (temáticas, criterios de actuación, objetos de pronunciamiento) ----------
 DescripcionCatalogo = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
@@ -248,6 +269,29 @@ class CriterioActuacionSummary(BaseModel):
     descripcion: str
 
 
+class ObjetoPronunciamientoBase(BaseModel):
+    descripcion: DescripcionCatalogo
+
+
+class ObjetoPronunciamientoCreate(ObjetoPronunciamientoBase):
+    pass
+
+
+class ObjetoPronunciamientoUpdate(BaseModel):
+    descripcion: DescripcionCatalogo | None = None
+
+
+class ObjetoPronunciamientoOut(ObjetoPronunciamientoBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ObjetoPronunciamientoSummary(BaseModel):
+    id: int
+    descripcion: str
+
+
 # ---------- Dictámenes ----------
 AnioDictamen = Annotated[int, Field(ge=1900, le=2100)]
 NroDictamen = Annotated[int, Field(gt=0)]
@@ -279,3 +323,25 @@ class DictamenSummary(BaseModel):
     id: int
     anio: int
     nro_dictamen: int
+
+
+# ---------- Envíos a PUMA ----------
+class EnvioPumaOut(BaseModel):
+    id: UUID
+    operacion: str
+    estado: str
+    user_id: int | None
+    id_expediente: int | None
+    id_movimiento: UUID | None
+    id_escrito: int | None
+    id_expediente_puma: UUID | None
+    request_id: UUID | None
+    url: str | None
+    datos: dict
+    archivos: list | None
+    respuesta: dict | list | str | None
+    status_code: int | None
+    id_puma: str | None
+    mensaje: str | None
+    created_at: datetime
+    finalizado_at: datetime | None

@@ -22,6 +22,7 @@ const NOMBRES: Record<string, string> = {
   archivos: "Archivos",
   nuevo: "Nuevo",
   editar: "Editar",
+  "envio-simple": "Envío simple",
   redactar: "Redactar",
   login: "Entrar",
   register: "Crear cuenta",
@@ -29,6 +30,7 @@ const NOMBRES: Record<string, string> = {
   audit: "Auditoría",
   tematicas: "Temáticas",
   "criterios-actuacion": "Criterios de actuación",
+  "objetos-pronunciamiento": "Objetos de pronunciamiento",
 }
 
 /**
@@ -40,6 +42,7 @@ const RUTAS = [
   "/expedientes/nuevo",
   "/expedientes/:id",
   "/expedientes/:id/editar",
+  "/expedientes/:id/envio-simple",
   "/movimientos",
   "/escritos",
   "/escritos/nuevo",
@@ -50,6 +53,7 @@ const RUTAS = [
   "/admin/audit",
   "/admin/tematicas",
   "/admin/criterios-actuacion",
+  "/admin/objetos-pronunciamiento",
   "/admin/audit/:id",
 ]
 

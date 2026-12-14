@@ -61,6 +61,25 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
   descripción; van juntos). En el front: `components/puma/select-organismo.tsx` (cmdk).
 - `GET /expedientes?id_expediente_puma=a&id_expediente_puma=b` (repetible) dice qué expedientes
   de PUMA ya tienen expediente local.
+- **Envíos a PUMA** (`app/puma/envios.py`, `routers/envios_puma.py`): todo lo que se manda a
+  PUMA pasa por `envios.enviar()`, que lo registra en la tabla única `envio_puma` (`operacion`,
+  `estado` pendiente/enviado/error, vínculos locales opcionales y JSONB `datos`/`archivos`/
+  `respuesta`). La fila se commitea como `pendiente` antes de llamar y queda aunque PUMA
+  rechace. Una operación nueva = otra función `armar_*` + `enviar()`, sin tocar la tabla.
+  Hoy existe `POST /puma/envios/ingreso-simple` (port de `actionEnvioSimple` /
+  `getArmarJsonFromPost`: body `ExpedienteMovimiento` + `ArchivosAdjuntos` +
+  `ExpedienteMovimientoFirmante`). El formato de cada archivo (`Archivo.para_puma`) es un
+  supuesto: falta portar `getArchivoFromSingleUploadedInstance`. Los firmantes son personas de
+  PUMA (`id_persona_puma`, repetible) elegidas con `components/puma/select-empleados.tsx`
+  (`GET /puma/empleados`, servicio "persona" con URL completa en `PUMA_EMPLEADOS_URL`, igual
+  que organismos); sin `signed_file` usa el último
+  PDF firmado del escrito (propio) del movimiento. Front: `/expedientes/[id]/envio-simple`
+  (`?movimiento=` precarga) y el historial en `components/envios-puma/envios-puma.tsx`.
+  El combo de organismo del envío usa `GET /puma/expedientes/{id_puma}/organismos-habilitados`
+  (`select-organismo-habilitado.tsx`, filtra local); `SelectOrganismo` sigue para secretarías.
+  El combo de tipo de escrito sale de `GET /puma/expedientes/{id_puma}/tipos-movimiento`
+  (`tipos-movimientos-by-organismo`, pide `id_organismo`). `rol_origen` es siempre
+  `DEFENSOR` (`ROL_ORIGEN` en `puma/client.py`): no lo elige el usuario.
 
 ### Firma digital de PDF (port de `syncfirma`, ver `firma.md`)
 
@@ -95,6 +114,9 @@ Los endpoints `/onlyoffice/*` no tienen usuario: se autentican con HMAC en la qu
   `user`). Al crear el escrito desde el movimiento se elige un usuario y en el escrito/plantilla
   se escribe su `name` (`escrito.destinatario` sigue siendo texto). Al vincular un escrito
   existente se copian tipo y asunto si no vinieron.
+- El movimiento tiene además `id_objeto_pronunciamiento`, `id_tematica` e `id_criterio_actuacion`
+  (opcionales, FK `RESTRICT` a los catálogos de `/admin/*`): borrar un ítem en uso da 409.
+  Front: `components/movimientos/select-catalogo.tsx` (misma queryKey que el admin).
 - Los estados (`/estados-movimiento`) los crea solo un admin (`make admin email=...`).
 - El editor (`/escritos/{id}/redactar?volver=/ruta`) vuelve a `volver` al guardar o finalizar;
   solo acepta rutas internas.

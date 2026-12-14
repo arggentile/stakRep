@@ -17,6 +17,7 @@ import { MovimientosExpediente } from "@/components/movimientos/movimientos-expe
 import { SeccionAdjuntos } from "@/components/adjuntos/adjuntos"
 import { claveDetallePuma, PumaDetalle } from "@/components/expedientes/puma-detalle"
 import { PumaMovimientos } from "@/components/expedientes/puma-movimientos"
+import { EnviosPumaExpediente } from "@/components/envios-puma/envios-puma"
 
 /** Pestañas de la ficha; se reflejan en `?tab=` para poder linkear a cada una. */
 const PESTANIAS = ["resumen", "puma", "movimientos-puma"] as const
@@ -172,6 +173,7 @@ function ExpedienteDetalle({ expedienteId }: { expedienteId: number }) {
             descripcion="Documentos del expediente. Los de cada movimiento se ven desde su fila."
           />
           <MovimientosExpediente expedienteId={exp.id} />
+          <EnviosPumaExpediente expedienteId={exp.id} />
         </TabsContent>
         <TabsContent value="puma" className="mt-4">
           <PumaDetalle expedienteId={exp.id} />

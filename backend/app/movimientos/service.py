@@ -14,11 +14,28 @@ from sqlmodel import Session, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from app import adjuntos
-from app.models import Escrito, EstadoMovimiento, Expediente, MovimientoExpediente, User, utcnow
+from app.models import (
+    CriterioActuacion,
+    Escrito,
+    EstadoMovimiento,
+    Expediente,
+    MovimientoExpediente,
+    ObjetoPronunciamiento,
+    Tematica,
+    User,
+    utcnow,
+)
 from app.onlyoffice import service as escritos_service
 from app.onlyoffice.client import OnlyOfficeClient
 
 ESCRITO_EN_USO = "El escrito ya está vinculado a otro movimiento"
+
+# Columna del movimiento → (modelo del catálogo, mensaje si no existe).
+_CATALOGOS: dict[str, tuple[type, str]] = {
+    "id_objeto_pronunciamiento": (ObjetoPronunciamiento, "Objeto de pronunciamiento no encontrado"),
+    "id_tematica": (Tematica, "Temática no encontrada"),
+    "id_criterio_actuacion": (CriterioActuacion, "Criterio de actuación no encontrado"),
+}
 
 
 class NoEncontradoError(Exception):
@@ -63,6 +80,9 @@ def consulta(
             selectinload(MovimientoExpediente.escrito),  # type: ignore[arg-type]
             selectinload(MovimientoExpediente.destinatario),  # type: ignore[arg-type]
             selectinload(MovimientoExpediente.expediente),  # type: ignore[arg-type]
+            selectinload(MovimientoExpediente.objeto_pronunciamiento),  # type: ignore[arg-type]
+            selectinload(MovimientoExpediente.tematica),  # type: ignore[arg-type]
+            selectinload(MovimientoExpediente.criterio_actuacion),  # type: ignore[arg-type]
         )
         # `id` desempata: con fechas iguales, la paginación por offset no repite ni saltea filas.
         .order_by(
@@ -110,7 +130,14 @@ def a_detalle(movimiento: MovimientoExpediente, user: User) -> dict[str, Any]:
         }
         if expediente
         else None,
+        "objeto_pronunciamiento": _item_catalogo(movimiento.objeto_pronunciamiento),
+        "tematica": _item_catalogo(movimiento.tematica),
+        "criterio_actuacion": _item_catalogo(movimiento.criterio_actuacion),
     }
+
+
+def _item_catalogo(item: ObjetoPronunciamiento | Tematica | CriterioActuacion | None) -> Any:
+    return {"id": item.id, "descripcion": item.descripcion} if item else None
 
 
 # ---------- validaciones ----------
@@ -129,6 +156,9 @@ def _validar_referencias(
         raise NoEncontradoError("Estado no encontrado")
     if cambios.get("id_destinatario") is not None:
         _buscar_destinatario(session, cambios["id_destinatario"])
+    for columna, (modelo, mensaje) in _CATALOGOS.items():
+        if cambios.get(columna) is not None and not session.get(modelo, cambios[columna]):
+            raise NoEncontradoError(mensaje)
 
     id_escrito = cambios.get("id_escrito")
     if id_escrito is None:

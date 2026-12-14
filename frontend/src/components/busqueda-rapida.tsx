@@ -75,6 +75,13 @@ const PANTALLAS: Destino[] = [
     soloAdmin: true,
   },
   {
+    titulo: "Objetos de pronunciamiento",
+    href: "/admin/objetos-pronunciamiento",
+    icono: ListChecks,
+    palabras: ["admin", "catálogo"],
+    soloAdmin: true,
+  },
+  {
     titulo: "Auditoría",
     href: "/admin/audit",
     icono: ShieldCheck,

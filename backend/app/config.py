@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     PUMA_RUN_MODE: str = "local"
     # Endpoint específico para autocompletar/listar organismos y secretarías judiciales
     PUMA_ORGANISMOS_URL: str = ""
+    # Endpoint de búsqueda de empleados (personas de PUMA) para elegir firmantes
+    PUMA_EMPLEADOS_URL: str = ""
     # Tiempo máximo de espera (en segundos) antes de abortar una petición HTTP a PUMA
     PUMA_TIMEOUT: float = 20.0
     # Ruta a un archivo de certificado .pem interno si PUMA usa una Autoridad Certificadora propia

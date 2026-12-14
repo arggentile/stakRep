@@ -83,6 +83,12 @@ const secciones: { titulo: string; items: Item[] }[] = [
         icono: ListChecks,
         soloAdmin: true,
       },
+      {
+        titulo: "Objetos de pronunciamiento",
+        href: "/admin/objetos-pronunciamiento",
+        icono: ListChecks,
+        soloAdmin: true,
+      },
       { titulo: "Auditoría", href: "/admin/audit", icono: ShieldCheck, soloAdmin: true },
     ],
   },

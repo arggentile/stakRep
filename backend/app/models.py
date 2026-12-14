@@ -139,12 +139,25 @@ class MovimientoExpediente(SQLModel, table=True):
     # sin consultar PUMA; se guarda junto con el id al elegirla en el autocompletar.
     id_secretaria: uuid.UUID | None = Field(default=None, index=True)
     secretaria: str | None = Field(default=None, sa_type=Text)
+    # Catálogos (opcionales). RESTRICT: un ítem en uso no se puede borrar del catálogo.
+    id_objeto_pronunciamiento: int | None = Field(
+        default=None, foreign_key="objeto_pronunciamiento.id", index=True, ondelete="RESTRICT"
+    )
+    id_tematica: int | None = Field(
+        default=None, foreign_key="tematica.id", index=True, ondelete="RESTRICT"
+    )
+    id_criterio_actuacion: int | None = Field(
+        default=None, foreign_key="criterio_actuacion.id", index=True, ondelete="RESTRICT"
+    )
     updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
 
     expediente: Expediente | None = Relationship(back_populates="movimientos")
     estado: EstadoMovimiento | None = Relationship(back_populates="movimientos")
     escrito: Escrito | None = Relationship(back_populates="movimiento")
     destinatario: Optional["User"] = Relationship()  # noqa: UP045
+    objeto_pronunciamiento: Optional["ObjetoPronunciamiento"] = Relationship()  # noqa: UP045
+    tematica: Optional["Tematica"] = Relationship()  # noqa: UP045
+    criterio_actuacion: Optional["CriterioActuacion"] = Relationship()  # noqa: UP045
 
 
 class AuditEntry(SQLModel, table=True):
@@ -244,6 +257,15 @@ class Tematica(SQLModel, table=True):
 
 class CriterioActuacion(SQLModel, table=True):
     __tablename__ = "criterio_actuacion"
+
+    id: int | None = Field(default=None, primary_key=True)
+    descripcion: str = Field(max_length=100, unique=True)
+    created_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+    updated_at: datetime = Field(default_factory=utcnow, sa_type=DateTime(timezone=True))
+
+
+class ObjetoPronunciamiento(SQLModel, table=True):
+    __tablename__ = "objeto_pronunciamiento"
 
     id: int | None = Field(default=None, primary_key=True)
     descripcion: str = Field(max_length=100, unique=True)
@@ -367,3 +389,49 @@ class MovimientoAdjunto(SQLModel, table=True):
     id_movimiento: uuid.UUID = Field(
         foreign_key="movimientoexpediente.id", index=True, ondelete="CASCADE"
     )
+
+
+class EnvioPuma(SQLModel, table=True):
+    """Registro único de todo lo que se envía a PUMA (ingreso simple y los envíos que vengan).
+
+    Una fila por envío, cualquiera sea la operación. Lo común va en columnas (quién, cuándo,
+    a qué expediente, cómo terminó) y lo propio de cada operación en JSONB: `datos` es el body
+    enviado (sin el contenido de los archivos), `archivos` describe los archivos mandados y
+    `respuesta` es lo que contestó PUMA. La fila se graba como `pendiente` antes de llamar, así
+    queda rastro aunque el proceso muera a mitad del envío. Lógica en `app.puma.envios`.
+    """
+
+    __tablename__ = "envio_puma"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    operacion: str = Field(max_length=50, index=True)  # "ingreso-simple", ...
+    estado: str = Field(default="pendiente", max_length=20, index=True)  # pendiente|enviado|error
+    user_id: int | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="SET NULL"
+    )
+    # Vínculos locales opcionales: SET NULL para que el historial sobreviva al borrado.
+    id_expediente: int | None = Field(
+        default=None, foreign_key="expediente.id", index=True, ondelete="SET NULL"
+    )
+    id_movimiento: uuid.UUID | None = Field(
+        default=None, foreign_key="movimientoexpediente.id", index=True, ondelete="SET NULL"
+    )
+    id_escrito: int | None = Field(
+        default=None, foreign_key="escrito.id", index=True, ondelete="SET NULL"
+    )
+    # Copia del expediente de PUMA (queda aunque se borre el expediente local).
+    id_expediente_puma: uuid.UUID | None = Field(default=None, index=True)
+    # Request de la app que hizo el envío: une con AuditEntry / AuditCurl.
+    request_id: uuid.UUID | None = Field(default=None, index=True)
+    url: str | None = Field(default=None, max_length=2000)  # apikey enmascarada
+    datos: dict = Field(default_factory=dict, sa_type=JSONB)
+    archivos: list | None = Field(default=None, sa_type=JSONB)
+    respuesta: dict | list | str | None = Field(default=None, sa_type=JSONB)
+    status_code: int | None = None  # HTTP de PUMA; NULL si no respondió
+    # Id de lo que creó PUMA (en ingreso simple, `data.id_expediente_movimiento`).
+    id_puma: str | None = Field(default=None, max_length=100, index=True)
+    mensaje: str | None = Field(default=None, sa_type=Text)  # error o mensaje de PUMA
+    created_at: datetime = Field(
+        default_factory=utcnow, sa_type=DateTime(timezone=True), index=True
+    )
+    finalizado_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))

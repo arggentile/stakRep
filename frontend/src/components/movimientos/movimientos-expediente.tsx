@@ -4,16 +4,28 @@ import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Download, Eye, FilePlus, Paperclip, Pencil, PenLine, Plus, Trash2 } from "lucide-react"
+import {
+  Download,
+  Eye,
+  FilePlus,
+  Paperclip,
+  Pencil,
+  PenLine,
+  Plus,
+  Send,
+  Trash2,
+} from "lucide-react"
 import { toast } from "sonner"
 import { escritosApi } from "@/lib/escritos"
 import { movimientosApi, rutaRedactar, type Movimiento } from "@/lib/movimientos"
+import { rutaEnvioSimple } from "@/lib/envios-puma"
 import { formatDateTime } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ColumnaOrdenable, DataTable, Paginacion, paginasDe } from "@/components/data-table"
 import { MovimientoDialog } from "@/components/movimientos/movimiento-dialog"
 import { AdjuntosMovimientoDialog } from "@/components/movimientos/adjuntos-movimiento-dialog"
+import { CatalogosMovimiento } from "@/components/movimientos/catalogos-movimiento"
 
 const PAGE_SIZE = 10
 
@@ -82,7 +94,10 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
         accessorKey: "descripcion",
         header: "Descripción",
         cell: ({ row }) => (
-          <p className="max-w-xl whitespace-pre-line">{row.original.descripcion}</p>
+          <div className="max-w-xl">
+            <p className="whitespace-pre-line">{row.original.descripcion}</p>
+            <CatalogosMovimiento movimiento={row.original} />
+          </div>
         ),
       },
       {
@@ -144,6 +159,12 @@ export function MovimientosExpediente({ expedienteId }: { expedienteId: number }
               <Button variant="ghost" size="sm" onClick={() => setConAdjuntos(m)}>
                 <Paperclip />
                 Adjuntos
+              </Button>
+              <Button asChild variant="ghost" size="sm">
+                <Link href={rutaEnvioSimple(expedienteId, m.id)}>
+                  <Send />
+                  Enviar a PUMA
+                </Link>
               </Button>
               {!e && (
                 <Button variant="ghost" size="sm" onClick={() => setParaEscrito(m)}>

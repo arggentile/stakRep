@@ -3,21 +3,31 @@
 # asynccontextmanager: permite crear una función con `yield` que ejecuta código al iniciar
 # y código de limpieza al cerrar la aplicación.
 from contextlib import asynccontextmanager
+
 # Path: manejo moderno y multiplataforma de rutas y directorios del sistema de archivos.
 from pathlib import Path
 
 # FastAPI: clase principal que crea el servidor web / API.
 from fastapi import FastAPI
+
 # CORSMiddleware: filtro de seguridad que permite que un frontend (ej. localhost:3000)
 # consuma esta API desde el navegador.
 from fastapi.middleware.cors import CORSMiddleware
 
 # Importaciones internas del proyecto:
-from app.audit.middleware import AuditMiddleware         # Middleware que graba peticiones en AuditEntry
-from app.audit.trail import activar_trail                # Activa los eventos de SQLAlchemy para auditar cambios en DB
-from app.config import settings                          # Objeto con todas las variables del .env
-from app.onlyoffice.client import close_client, init_client           # Gestión de cliente HTTP hacia ONLYOFFICE
-from app.puma.client import close_puma_client, init_puma_client       # Gestión de cliente HTTPS hacia PUMA
+from app.audit.middleware import AuditMiddleware  # Middleware que graba peticiones en AuditEntry
+from app.audit.trail import (
+    activar_trail,
+)  # Activa los eventos de SQLAlchemy para auditar cambios en DB
+from app.config import settings  # Objeto con todas las variables del .env
+from app.onlyoffice.client import (
+    close_client,
+    init_client,
+)  # Gestión de cliente HTTP hacia ONLYOFFICE
+from app.puma.client import (
+    close_puma_client,
+    init_puma_client,
+)  # Gestión de cliente HTTPS hacia PUMA
 
 # Importa todos los módulos de rutas (cada uno contiene endpoints agrupados por recurso)
 from app.routers import (
@@ -28,10 +38,12 @@ from app.routers import (
     criterios_actuacion,
     dictamenes,
     escritos,
+    envios_puma,
     estados_movimiento,
     expedientes,
     firma,
     movimientos_expediente,
+    objetos_pronunciamiento,
     onlyoffice_webhook,
     puma,
     sync_firma,
@@ -91,36 +103,38 @@ app.add_middleware(AuditMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,  # Lista de orígenes permitidos (ej. ["http://localhost:3000"])
-    allow_credentials=True,               # Autoriza envío de credenciales / Authorization headers
-    allow_methods=["*"],                  # Habilita todos los verbos HTTP (GET, POST, PATCH, DELETE, etc.)
-    allow_headers=["*"],                  # Permite cualquier header enviado por el cliente
+    allow_credentials=True,  # Autoriza envío de credenciales / Authorization headers
+    allow_methods=["*"],  # Habilita todos los verbos HTTP (GET, POST, PATCH, DELETE, etc.)
+    allow_headers=["*"],  # Permite cualquier header enviado por el cliente
     # Por seguridad, los navegadores ocultan headers custom de la respuesta al JavaScript del frontend.
     # `expose_headers` habilita explícitamente leer:
     # - Content-Disposition: para que el front sepa el nombre real del archivo al descargar
     # - X-Puma-Url: para mostrar en pantalla qué URL exacta se consultó a PUMA
     # - X-Total-Count: total de filas de los listados paginados (app/paginacion.py)
-    expose_headers=["Content-Disposition", "X-Puma-Url", "X-Total-Count"],
+    expose_headers=["Content-Disposition", "X-Puma-Url", "X-Envio-Puma", "X-Total-Count"],
 )
 
 
 # ---------- Registro de Routers ----------
 # Conecta cada APIRouter al árbol de rutas principal de la aplicación
-app.include_router(auth.router)                    # /auth (login, registro, perfil)
-app.include_router(attachments.router)             # /attachments/{id}/download
-app.include_router(adjuntos.router)                # Adjuntos de expedientes y movimientos
-app.include_router(escritos.router)                # /escritos (documentos editables)
-app.include_router(expedientes.router)             # /expedientes (gestión local vinculada a PUMA)
+app.include_router(auth.router)  # /auth (login, registro, perfil)
+app.include_router(attachments.router)  # /attachments/{id}/download
+app.include_router(adjuntos.router)  # Adjuntos de expedientes y movimientos
+app.include_router(escritos.router)  # /escritos (documentos editables)
+app.include_router(expedientes.router)  # /expedientes (gestión local vinculada a PUMA)
 app.include_router(movimientos_expediente.router)  # /movimientos-expediente (actuaciones)
-app.include_router(estados_movimiento.router)      # /estados-movimiento (catálogo de estados)
-app.include_router(onlyoffice_webhook.router)      # Callback que llama ONLYOFFICE al guardar un .docx
-app.include_router(puma.router)                    # Proxy / consultas hacia la API externa PUMA
-app.include_router(tematicas.router)               # Catálogo de temáticas
-app.include_router(criterios_actuacion.router)     # Catálogo de criterios de actuación
-app.include_router(dictamenes.router)              # /dictamenes (nro/año de escritos finalizados)
-app.include_router(usuarios.router)                # Administración de usuarios
-app.include_router(auditoria.router)               # Consulta de logs de auditoría
-app.include_router(firma.router)                   # Creación y gestión de carpetas de firma (frontend)
-app.include_router(sync_firma.router)              # Endpoints consumidos por la app de escritorio firmadora
+app.include_router(estados_movimiento.router)  # /estados-movimiento (catálogo de estados)
+app.include_router(onlyoffice_webhook.router)  # Callback que llama ONLYOFFICE al guardar un .docx
+app.include_router(puma.router)  # Proxy / consultas hacia la API externa PUMA
+app.include_router(envios_puma.router)  # /puma/envios (envíos a PUMA + registro único)
+app.include_router(tematicas.router)  # Catálogo de temáticas
+app.include_router(criterios_actuacion.router)  # Catálogo de criterios de actuación
+app.include_router(objetos_pronunciamiento.router)  # Catálogo de objetos de pronunciamiento
+app.include_router(dictamenes.router)  # /dictamenes (nro/año de escritos finalizados)
+app.include_router(usuarios.router)  # Administración de usuarios
+app.include_router(auditoria.router)  # Consulta de logs de auditoría
+app.include_router(firma.router)  # Creación y gestión de carpetas de firma (frontend)
+app.include_router(sync_firma.router)  # Endpoints consumidos por la app de escritorio firmadora
 
 
 # ---------- Endpoint Raíz ----------

@@ -208,3 +208,14 @@ async def test_organismos_sin_configurar() -> None:
 def test_organismos_url_sin_https() -> None:
     with pytest.raises(ValueError, match="PUMA_ORGANISMOS_URL"):
         PumaClient(base_url=BASE, api_key="k", organismos_url="http://172.16.100.94/x")
+
+
+def test_empleados_url_sin_https() -> None:
+    with pytest.raises(ValueError, match="PUMA_EMPLEADOS_URL"):
+        PumaClient(base_url=BASE, api_key="k", empleados_url="http://172.16.100.94/x")
+
+
+async def test_empleados_sin_configurar() -> None:
+    _, handler = _capturar()
+    with pytest.raises(PumaConfigError):
+        await _cliente(handler).empleados("perez")

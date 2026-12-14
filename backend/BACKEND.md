@@ -113,9 +113,9 @@ se escribe así:
 ```python
 router = APIRouter(prefix="/posts")
 
+
 @router.get("/{post_id}")
-def get_post(post_id: int):
-    ...
+def get_post(post_id: int): ...
 ```
 
 Un **router** (`APIRouter`) agrupa endpoints de un mismo recurso. Cada archivo de
@@ -141,11 +141,11 @@ depende de `get_session`.
 Una `Session` es "una conversación con la DB". Patrón típico:
 
 ```python
-obj = session.get(Escrito, 5)        # SELECT ... WHERE id = 5
+obj = session.get(Escrito, 5)  # SELECT ... WHERE id = 5
 obj.asunto = "nuevo"
-session.add(obj)                     # marcar para guardar
-session.commit()                     # UPDATE ... y confirmar la transacción
-session.refresh(obj)                 # releer de la DB (p. ej. para tener el id generado)
+session.add(obj)  # marcar para guardar
+session.commit()  # UPDATE ... y confirmar la transacción
+session.refresh(obj)  # releer de la DB (p. ej. para tener el id generado)
 ```
 
 En este proyecto la sesión es **sincrónica** aunque los endpoints sean `async` (ver 3.4).

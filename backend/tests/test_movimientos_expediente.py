@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, delete, select
 
 from app.db import engine
+from app.cli import hacer_admin
 from app.main import app
 from app.models import Escrito, EscritoEvento, EstadoMovimiento, MovimientoExpediente
 from app.onlyoffice.client import get_client
@@ -670,3 +671,61 @@ def test_secretaria_del_movimiento(
     )
     assert r.status_code == 200, r.text
     assert (r.json()["id_secretaria"], r.json()["secretaria"]) == (None, None)
+
+
+def _admin_headers(client: TestClient) -> dict[str, str]:
+    email = f"admin-{uuid.uuid4().hex[:12]}@example.com"
+    r = client.post(
+        "/auth/register", json={"email": email, "name": "Admin", "password": "password123"}
+    )
+    assert r.status_code == 201, r.text
+    assert hacer_admin(email) == 0
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_catalogos_del_movimiento(
+    client: TestClient, auth_headers: dict[str, str], expediente_id: int, estado_id: str
+) -> None:
+    admin = _admin_headers(client)
+    ids = {}
+    for campo, ruta in (
+        ("id_objeto_pronunciamiento", "/objetos-pronunciamiento"),
+        ("id_tematica", "/tematicas"),
+        ("id_criterio_actuacion", "/criterios-actuacion"),
+    ):
+        r = client.post(ruta, json={"descripcion": f"cat {uuid.uuid4().hex[:8]}"}, headers=admin)
+        assert r.status_code == 201, r.text
+        ids[campo] = (ruta, r.json())
+
+    payload = _payload(expediente_id, estado_id, **{c: item["id"] for c, (_, item) in ids.items()})
+    creado = _crear(client, auth_headers, payload)
+    for campo, (_, item) in ids.items():
+        assert creado[campo] == item["id"]
+        assert creado[campo.removeprefix("id_")] == {
+            "id": item["id"],
+            "descripcion": item["descripcion"],
+        }
+    listado = client.get(URL, params={"id_expediente": expediente_id}, headers=auth_headers)
+    assert listado.json()[0]["tematica"]["id"] == ids["id_tematica"][1]["id"]
+
+    # Un ítem en uso no se puede borrar del catálogo.
+    for ruta, item in ids.values():
+        assert client.delete(f"{ruta}/{item['id']}", headers=admin).status_code == 409
+
+    # Inexistente: 404. null: lo quita.
+    r = client.patch(f"{URL}/{creado['id']}", json={"id_tematica": 999999}, headers=auth_headers)
+    assert r.status_code == 404
+    assert r.json()["detail"] == "Temática no encontrada"
+    r = client.patch(
+        f"{URL}/{creado['id']}",
+        json={"id_tematica": None, "id_criterio_actuacion": None},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert (data["id_tematica"], data["tematica"], data["criterio_actuacion"]) == (None, None, None)
+    assert data["id_objeto_pronunciamiento"] == ids["id_objeto_pronunciamiento"][1]["id"]
+
+    # Ya sin uso, se puede borrar.
+    ruta, item = ids["id_tematica"]
+    assert client.delete(f"{ruta}/{item['id']}", headers=admin).status_code == 204

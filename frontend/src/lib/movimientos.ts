@@ -1,5 +1,11 @@
 import { apiDelete, apiGet, apiGetPagina, apiPatch, apiPost, apiPostForm } from "@/lib/api"
 
+/** Ítem de catálogo dentro de un movimiento (temática, criterio, objeto de pronunciamiento). */
+export interface CatalogoDeMovimiento {
+  id: number
+  descripcion: string
+}
+
 export interface EstadoMovimiento {
   id: string
   nombre: string
@@ -29,11 +35,17 @@ export interface Movimiento {
   /** Organismo de PUMA y su descripción (copia). */
   id_secretaria: string | null
   secretaria: string | null
+  id_objeto_pronunciamiento: number | null
+  id_tematica: number | null
+  id_criterio_actuacion: number | null
   updated_at: string
   estado: EstadoMovimiento
   escrito: EscritoVinculado | null
   destinatario: { id: number; name: string } | null
   expediente: { id: number; numero_expediente: string | null; caratula: string | null }
+  objeto_pronunciamiento: CatalogoDeMovimiento | null
+  tematica: CatalogoDeMovimiento | null
+  criterio_actuacion: CatalogoDeMovimiento | null
 }
 
 export interface MovimientoInput {
@@ -47,6 +59,9 @@ export interface MovimientoInput {
   /** Van juntos: los dos con valor o los dos null. */
   id_secretaria?: string | null
   secretaria?: string | null
+  id_objeto_pronunciamiento?: number | null
+  id_tematica?: number | null
+  id_criterio_actuacion?: number | null
 }
 
 /** Datos del escrito nuevo (los mismos que pide "Redactar escrito"). */
@@ -81,6 +96,8 @@ export const movimientosApi = {
     return apiGet<Movimiento[]>(`/movimientos-expediente?${q}`)
   },
 
+  obtener: (id: string) => apiGet<Movimiento>(`/movimientos-expediente/${id}`),
+
   crear: (data: MovimientoInput) => apiPost<Movimiento>("/movimientos-expediente", data),
 
   /** Crea el movimiento y un escrito en borrador vinculado, en un solo paso. */
@@ -93,6 +110,10 @@ export const movimientosApi = {
     if (data.id_secretaria && data.secretaria) {
       form.append("id_secretaria", data.id_secretaria)
       form.append("secretaria", data.secretaria)
+    }
+    for (const campo of ["id_objeto_pronunciamiento", "id_tematica", "id_criterio_actuacion"] as const) {
+      const valor = data[campo]
+      if (valor != null) form.append(campo, String(valor))
     }
     agregarEscrito(form, escrito)
     return apiPostForm<Movimiento>("/movimientos-expediente/con-escrito", form)

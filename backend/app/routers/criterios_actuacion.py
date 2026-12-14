@@ -16,6 +16,7 @@ from app.schemas import CriterioActuacionCreate, CriterioActuacionOut, CriterioA
 router = APIRouter(prefix="/criterios-actuacion", tags=["criterios-actuacion"])
 
 DESCRIPCION_DUPLICADA = "Ya existe un criterio de actuación con esa descripción"
+EN_USO = "No se puede borrar el criterio de actuación: hay movimientos que lo usan"
 
 
 def _buscar(session: Session, criterio_id: int) -> CriterioActuacion:
@@ -117,4 +118,9 @@ def borrar_criterio(
     criterio = _buscar(session, criterio_id)
     audit(session, "criterio_actuacion.deleted", criterio, descripcion=criterio.descripcion)
     session.delete(criterio)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as e:
+        # FK RESTRICT desde movimientoexpediente.
+        session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, EN_USO) from e

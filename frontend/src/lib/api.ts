@@ -144,5 +144,7 @@ export interface User {
   email: string
   name: string
   is_admin: boolean
+  /** Persona de PUMA propia (null si no tiene): firmante por defecto en los envíos. */
+  id_persona_puma: string | null
   created_at: string
 }

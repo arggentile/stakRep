@@ -27,6 +27,7 @@ import {
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/input"
 import { SelectUsuario } from "@/components/expedientes/select-usuario"
 import { SelectOrganismo } from "@/components/puma/select-organismo"
+import { idDeCatalogo, SelectCatalogo } from "@/components/movimientos/select-catalogo"
 
 const schema = z
   .object({
@@ -38,6 +39,10 @@ const schema = z
     asunto: z.string().trim().max(100, "Máximo 100 caracteres"),
     id_destinatario: z.string(),
     secretaria: z.object({ id: z.string(), descripcion: z.string() }).nullable(),
+    // Ids de catálogo como string ("" = sin especificar).
+    id_objeto_pronunciamiento: z.string(),
+    id_tematica: z.string(),
+    id_criterio_actuacion: z.string(),
   })
   .superRefine((v, ctx) => {
     // Sin escrito nuevo, tipo/asunto/destinatario son opcionales (datos del movimiento).
@@ -82,7 +87,14 @@ function valoresIniciales(modo: ModoMovimientoDialog, m?: Movimiento | null): Fo
     id_destinatario: m?.id_destinatario != null ? String(m.id_destinatario) : "",
     secretaria:
       m?.id_secretaria && m.secretaria ? { id: m.id_secretaria, descripcion: m.secretaria } : null,
+    id_objeto_pronunciamiento: aTexto(m?.id_objeto_pronunciamiento),
+    id_tematica: aTexto(m?.id_tematica),
+    id_criterio_actuacion: aTexto(m?.id_criterio_actuacion),
   }
+}
+
+function aTexto(id: number | null | undefined): string {
+  return id != null ? String(id) : ""
 }
 
 /**
@@ -159,6 +171,9 @@ export function MovimientoDialog({
       fecha_creacion: new Date(v.fecha).toISOString(),
       id_secretaria: v.secretaria?.id ?? null,
       secretaria: v.secretaria?.descripcion ?? null,
+      id_objeto_pronunciamiento: idDeCatalogo(v.id_objeto_pronunciamiento),
+      id_tematica: idDeCatalogo(v.id_tematica),
+      id_criterio_actuacion: idDeCatalogo(v.id_criterio_actuacion),
     }
     try {
       let resultado: Movimiento
@@ -171,6 +186,9 @@ export function MovimientoDialog({
           fecha_creacion: datos.fecha_creacion,
           id_secretaria: datos.id_secretaria,
           secretaria: datos.secretaria,
+          id_objeto_pronunciamiento: datos.id_objeto_pronunciamiento,
+          id_tematica: datos.id_tematica,
+          id_criterio_actuacion: datos.id_criterio_actuacion,
           tipo_escrito: tipo,
           asunto,
           id_destinatario: idDestinatario,
@@ -270,6 +288,39 @@ export function MovimientoDialog({
                     )}
                   />
                   <FieldError>{errors.secretaria?.message}</FieldError>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <Label htmlFor="id_objeto_pronunciamiento">Objeto de pronunciamiento</Label>
+                    <Controller
+                      control={control}
+                      name="id_objeto_pronunciamiento"
+                      render={({ field }) => (
+                        <SelectCatalogo id="id_objeto_pronunciamiento" catalogo="objetos-pronunciamiento" {...field} />
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="id_tematica">Temática</Label>
+                    <Controller
+                      control={control}
+                      name="id_tematica"
+                      render={({ field }) => (
+                        <SelectCatalogo id="id_tematica" catalogo="tematicas" {...field} />
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="id_criterio_actuacion">Criterio de actuación</Label>
+                    <Controller
+                      control={control}
+                      name="id_criterio_actuacion"
+                      render={({ field }) => (
+                        <SelectCatalogo id="id_criterio_actuacion" catalogo="criterios-actuacion" {...field} />
+                      )}
+                    />
+                  </div>
                 </div>
 
                 <div>

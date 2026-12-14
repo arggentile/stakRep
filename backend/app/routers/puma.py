@@ -58,6 +58,36 @@ async def movimientos_expediente(
     )
 
 
+@router.get("/expedientes/{id_expediente}/organismos-habilitados")
+async def organismos_habilitados(
+    response: Response,
+    id_expediente: str,
+    expand: str | None = None,
+    _user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Organismos ante los que se puede presentar en el expediente (envío simple)."""
+    return await llamar_puma(puma.organismos_habilitados(id_expediente, expand=expand), response)
+
+
+@router.get("/expedientes/{id_expediente}/tipos-movimiento")
+async def tipos_movimiento(
+    response: Response,
+    id_expediente: str,
+    id_organismo: str = Query(min_length=1, max_length=100),
+    expand: str | None = None,
+    user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Tipos de escrito que se pueden presentar ante `id_organismo` (para el envío simple)."""
+    return await llamar_puma(
+        puma.tipos_movimientos_by_organismo(
+            id_expediente, id_organismo, persona_puma(user), expand=expand
+        ),
+        response,
+    )
+
+
 @router.get("/movimientos/{id_expediente_movimiento}/archivos/{id_archivo}")
 async def archivo_movimiento(
     response: Response,
@@ -80,6 +110,19 @@ async def archivo_movimiento(
         ),
         response,
     )
+
+
+@router.get("/empleados")
+async def empleados(
+    response: Response,
+    apellido_nombre: str | None = Query(default=None, max_length=200),
+    numero: str | None = Query(default=None, max_length=50),
+    page: int | None = Query(default=None, ge=1),
+    _user: User = Depends(get_current_user),
+    puma: PumaClient = Depends(get_puma_client),
+) -> Any:
+    """Empleados de PUMA (firmantes) para el autocompletar. No necesita persona PUMA."""
+    return await llamar_puma(puma.empleados(apellido_nombre, numero, page=page), response)
 
 
 @router.get("/organismos")

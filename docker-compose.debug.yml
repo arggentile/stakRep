@@ -1,0 +1,15 @@
+# Backend con debugpy escuchando en :5678 para que VS Code se conecte ("Backend (Docker)").
+# Sin --reload: con reload uvicorn corre la app en un subproceso y los breakpoints no frenan.
+# Uso: `make debug` (volver al modo normal: `make up`).
+# Ojo: no probar el puerto 5678 con nc/curl/telnet: una conexión que no habla DAP deja colgado
+# al adaptador de debugpy (VS Code "se conecta" pero no frena). Si pasa: `make debug`.
+# El comando va en una línea: en un bloque `>` de YAML, las líneas con más sangría conservan
+# el salto de línea y `sh` las correría como comandos separados.
+services:
+  backend:
+    ports:
+      - "5678:5678"
+    command:
+      - sh
+      - -c
+      - uv run alembic upgrade head && uv run python -m debugpy --listen 0.0.0.0:5678 -m uvicorn app.main:app --host 0.0.0.0 --port 8000

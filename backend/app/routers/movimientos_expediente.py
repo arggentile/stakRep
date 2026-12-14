@@ -109,6 +109,9 @@ async def crear_movimiento_con_escrito(
     fecha_creacion: datetime = Form(...),
     id_secretaria: UUID | None = Form(None),
     secretaria: str | None = Form(None),
+    id_objeto_pronunciamiento: int | None = Form(None),
+    id_tematica: int | None = Form(None),
+    id_criterio_actuacion: int | None = Form(None),
     tipo: str = Form(...),
     asunto: str = Form(..., min_length=1, max_length=100),
     id_destinatario: int = Form(..., gt=0),
@@ -129,6 +132,9 @@ async def crear_movimiento_con_escrito(
             fecha_creacion=fecha_creacion,
             id_secretaria=id_secretaria,
             secretaria=secretaria,
+            id_objeto_pronunciamiento=id_objeto_pronunciamiento,
+            id_tematica=id_tematica,
+            id_criterio_actuacion=id_criterio_actuacion,
         )
     except ValidationError as e:
         raise RequestValidationError(e.errors()) from e

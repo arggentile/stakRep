@@ -164,3 +164,95 @@ def test_organismos_no_necesita_persona(
     assert r.json()["data"]["items"] == [item]
     assert vistos[0].url.path == "/principal/api/v1/organismos"
     assert vistos[0].url.params["descripcion"] == "secre"
+
+
+def test_tipos_movimiento(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    persona = asociar_persona(client, auth_headers)
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(
+            200, json={"success": True, "data": [{"id_tipo_movimiento": 3, "descripcion": "X"}]}
+        )
+
+    puma_handler[0] = handler
+    r = client.get(
+        "/puma/expedientes/E1/tipos-movimiento",
+        params={"id_organismo": "ORG"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["data"][0]["id_tipo_movimiento"] == 3
+    req = vistos[0]
+    assert req.url.path == (
+        "/test-expjud-choique-tipos-movimiento/expjud/api/v1/expediente-movimiento"
+        "/tipos-movimientos-by-organismo"
+    )
+    params = dict(req.url.params)
+    assert params["id_expediente"] == "E1"
+    assert params["id_organismo"] == "ORG"
+    assert params["rol_origen"] == "DEFENSOR"
+    assert params["id_persona_creacion"] == persona
+    assert params["origen_aplicacion"] == "CHOIQUE"
+
+    # Sin organismo no se consulta.
+    r = client.get("/puma/expedientes/E1/tipos-movimiento", headers=auth_headers)
+    assert r.status_code == 422
+
+
+def test_empleados(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"success": True, "data": {"items": []}})
+
+    puma_handler[0] = handler
+    # No hace falta persona PUMA para buscar.
+    r = client.get("/puma/empleados", params={"apellido_nombre": " perez "}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert vistos[0].url.path == "/persona/api/v1/empleados"
+    params = dict(vistos[0].url.params)
+    assert params["apellido_nombre"] == "perez"
+    assert "numero" not in params
+    assert params["apikey"] == "k"
+
+    r = client.get("/puma/empleados", params={"numero": "1234"}, headers=auth_headers)
+    assert r.status_code == 200
+    assert dict(vistos[1].url.params)["numero"] == "1234"
+
+    # Sin criterio no se consulta.
+    assert client.get("/puma/empleados", headers=auth_headers).status_code == 400
+    assert len(vistos) == 2
+
+
+def test_organismos_habilitados(
+    client: TestClient, auth_headers: dict[str, str], puma_handler: list[Handler]
+) -> None:
+    vistos: list[httpx.Request] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(
+            200, json={"success": True, "data": [{"id_organismo": "O1", "descripcion": "Sec 1"}]}
+        )
+
+    puma_handler[0] = handler
+    # No hace falta persona PUMA.
+    r = client.get("/puma/expedientes/E1/organismos-habilitados", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["data"][0]["id_organismo"] == "O1"
+    assert vistos[0].url.path == (
+        "/test-expjud-choique-organismos-habilitados/expjud/api/v1/expediente-movimiento"
+        "/organismos-habilitados"
+    )
+    assert dict(vistos[0].url.params) == {
+        "id_expediente": "E1",
+        "origen_aplicacion": "CHOIQUE",
+        "apikey": "k",
+    }

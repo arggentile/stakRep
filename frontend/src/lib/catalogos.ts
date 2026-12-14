@@ -1,16 +1,17 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api"
 
-/** Ítem de un catálogo simple (temáticas, criterios de actuación): id + descripción. */
+/** Ítem de un catálogo simple (temáticas, criterios de actuación, objetos de pronunciamiento): id + descripción. */
 export interface ItemCatalogo {
   id: number
   descripcion: string
-  /** Solo los catálogos con timestamps (criterios de actuación). */
+  /** Solo los catálogos con timestamps (criterios de actuación, objetos de pronunciamiento). */
   created_at?: string
   updated_at?: string
 }
 
 export type Tematica = ItemCatalogo
 export type CriterioActuacion = ItemCatalogo & { created_at: string; updated_at: string }
+export type ObjetoPronunciamiento = ItemCatalogo & { created_at: string; updated_at: string }
 
 /** Tope de `limit` que acepta la API en los catálogos. */
 const POR_PEDIDO = 200
@@ -41,3 +42,4 @@ function catalogoApi(ruta: string): CatalogoApi {
 
 export const tematicasApi = catalogoApi("/tematicas")
 export const criteriosActuacionApi = catalogoApi("/criterios-actuacion")
+export const objetosPronunciamientoApi = catalogoApi("/objetos-pronunciamiento")
